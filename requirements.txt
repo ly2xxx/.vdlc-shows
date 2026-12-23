@@ -1,0 +1,2 @@
+# requirements.in and what it needs, at the versions the shows use
+markdown==3.11.4

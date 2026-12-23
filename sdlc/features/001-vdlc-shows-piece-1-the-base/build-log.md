@@ -36,3 +36,19 @@ Status: built. Files changed: vdlc_shows/report.py, vdlc_shows/check.py, vdlc_sh
 - The report's heading names the show (`Check of Test Night`), and `show.toml`'s row says what it holds.
 - With a bad `show.toml` the rows for the key and the mail settings are still there. The design leaves out only the modules.
 - A show's file that calls `sys.exit` is a row too.
+
+## Phase 3: Ollama JSON access and project/CI files
+
+Status: built. Files changed: vdlc_shows/llm.py, tests/test_llm.py, requirements.in, requirements.txt, ruff.toml, .gitignore, README.md, .github/workflows/tests.yml, tests/test_project.py.
+
+`chat_json` asks the model once, and once more when the answer isn't JSON. The repository's own checks run Ruff, actionlint and the tests on every pull request and push to `main`, and the README explains a show's files, the commands and the settings.
+
+**Checks**
+
+- `python -m pytest tests/test_llm.py tests/test_project.py -v`: 18 passed
+- `sdlc_stage.py verify --phase 3`: exit 0
+
+**Deviations**
+
+- The workflow installs with one `pip install -q`, without upgrading pip first: everything it installs is pinned but pytest.
+- `test_project.py` also checks that the engine names neither of the two real shows, their hosts, nor the invented one.
