@@ -23,8 +23,9 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - `sources.py` has `items(made)`, `facts(topic)`, `arrange(stories, items, made)` and `mark(topic, facts, day)`; `prompts.py` has `INTRO`, `topics(items)` and `script(facts, language, source)`; `checks.py` has `CARDS`, `HOOK` and `problems(script, facts, language)`. Piece 2 says what each does. `stage.py` has `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`.
 - Python 3.12 reads TOML with `tomllib` (standard library, binary file); a syntax error is `tomllib.TOMLDecodeError`, a `ValueError`.
 - Ollama: `POST {host}/api/chat` with `{"model", "messages": [{"role": "user", "content"}], "stream": false, "format": "json"}` and `Authorization: Bearer <key>` answers `{"message": {"content": "<JSON as text>"}}`. The default host is `https://ollama.com`.
-- Pinned versions the shows use: `markdown==3.11.4`. Piece 3 adds `pillow`, `numpy`, `scipy`, `soundfile`, `kokoro-onnx` and `misaki[zh]` to `requirements.in`, and to `requirements.txt` these with what they need: `addict==2.4.0`, `attrs==26.1.0`, `cffi==2.1.1`, `cloudpickle==3.1.3`, `cn2an==0.5.24`, `dlinfo==2.0.0`, `espeakng-loader==0.2.4`, `flatbuffers==26.12.11`, `jieba==0.42.1`, `joblib==1.6.0`, `kokoro-onnx==0.6.1`, `misaki==0.9.4`, `numpy==2.5.5`, `onnxruntime==1.32.0`, `ordered-set==4.1.0`, `packaging==26.4`, `phonemizer==3.6.0`, `pillow==13.0.0`, `proces==0.1.7`, `protobuf==7.37.1`, `pycparser==3.12`, `pypinyin==0.56.0`, `pypinyin-dict==0.9.0`, `regex==2026.12.19`, `scipy==1.18.1`, `soundfile==0.14.0`, `typing-extensions==4.16.0`.
-- Kokoro (`kokoro-onnx`): `Kokoro(model_path, voices_path)` has `get_voices()`, `tokenizer` (with `vocab` and `phonemize(text, "en-us")`) and `create(text, voice=, speed=, lang=) -> (samples, 24000)`, with `is_phonemes=True` for text that is sounds already. Its files come from `https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/`: `kokoro-v1.0.onnx` (SHA-256 `7d5df8ecf7d4b1878015a32686053fd0eebe2bc377234608764cc0ef3636a6c5`) and `voices-v1.0.bin` (`bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d`). A voice whose name starts with `b` is British (`en-gb`), another English one American (`en-us`).
+- Piece 4 adds `reportlab` to `requirements.in`, and to `requirements.txt` `reportlab==5.1.3` and `charset-normalizer==3.5.3`. Everything else it uses is pinned there already.
+- ReportLab: `canvas.Canvas(file, pagesize=A4)`, y from the bottom; `pdfmetrics.registerFont(TTFont(name, path))`, `pdfmetrics.stringWidth(text, font, size)`; `TTFont(name, path).face.charToGlyph` has the letters a font can draw. Its package has `fonts/Vera.ttf` and `VeraBd.ttf`, no Chinese: tests use these.
+- Fonts, all under `/usr/share/fonts/truetype/`: `dejavu/DejaVuSans.ttf` and `dejavu/DejaVuSans-Bold.ttf` (package `fonts-dejavu-core`), `wqy/wqy-zenhei.ttc` (`fonts-wqy-zenhei`, one weight). `tests.yml` installs them; the pipeline's own check may not have them.
 - Checks use `ruff==0.17.8` and actionlint 1.7.7: `actionlint_1.7.7_linux_amd64.tar.gz` from its GitHub release `v1.7.7`, SHA-256 `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`, run as `./actionlint -shellcheck= -pyflakes=`.
 - Pinned actions: `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`, `actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0`.
 - The pipeline installs `requirements.txt` and pytest, and runs `python -m pytest -q` from the root.
@@ -61,19 +62,27 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 
 ## Piece 1: The base
 
-Built. What there is stands under Done; every rule is in its [spec](../sdlc/features/001-vdlc-shows-piece-1-the-base/spec.md) and its tests, and what was built differently in its [build log](../sdlc/features/001-vdlc-shows-piece-1-the-base/build-log.md).
+Built: see Done, the [spec](../sdlc/features/001-vdlc-shows-piece-1-the-base/spec.md) and the [build log](../sdlc/features/001-vdlc-shows-piece-1-the-base/build-log.md).
 
 ## Piece 2: Topics and scripts
 
-Built. What there is stands under Done; every rule is in its [spec](../sdlc/features/002-vdlc-shows-piece-2-topics-and/spec.md) and its tests, and what was built differently in its [build log](../sdlc/features/002-vdlc-shows-piece-2-topics-and/build-log.md).
+Built: see Done, the [spec](../sdlc/features/002-vdlc-shows-piece-2-topics-and/spec.md) and the [build log](../sdlc/features/002-vdlc-shows-piece-2-topics-and/build-log.md).
 
 ## Piece 3: Voice, sound and video
 
-Built. What there is stands under Done; every rule is in its [spec](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/spec.md) and its tests, and what was built differently in its [build log](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/build-log.md).
+Built: see Done, the [spec](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/spec.md) and the [build log](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/build-log.md).
 
 ## Piece 4: Script book and report
 
-`book` and `report`: the PDF and `script.md` in both languages, `cover.jpg` from the first still, and the **What was made** table for the summary, the pull request, the issue and the email. Exact names are added before the piece starts.
+Two commands. Safe Mode's book is the layout to keep; both shows get it.
+
+**`words.py`**: `WORDS`, what a book says around the script in `en` and `zh`; `PLACES`; `fill(text, values)` replaces only known `{place}`s, never `str.format`; `places(text)` lists unknown ones; `reaction(says, language)`: a sound in Chinese. `show.toml` may have `[book.<en or zh>]` with `intro` (texts), `notes` (label = text) and `words` (other words than `WORDS`, may be empty): `Show.book`, `{}` without it. Anything else is a problem naming its key; a language the show leaves out is not.
+
+**`book --show --episode`**, `book.make(show, folder) -> (pdf, pages)`: `script.md`, `<prefix>-<episode>.pdf`, `cover.jpg` (first still, quality 88), all made before one is written. A4: title page, host page (`host_sheet()`, `notes`), adaptation notes when the script has them, a page for each segment with its still, the fact sheet with each section's lines and its source's `url`. Page numbers; "(continued)" headings; a spoken line, a row and a source's name stay together; nothing runs off a page. Times from `apply_timing`, else estimated. `checks.describe(card, language)`, optional, gives a card in words; without it, its texts. The PDF simplifies letters its font lacks; `script.md` keeps them. A bad episode is a `ValueError`, a missing font an `OSError` naming its package.
+
+**`report --show --made --out-dir [--links JSON] [--skipped TEXT]...`**, `episode.report(show, made, out_dir, links=None, skipped=()) -> title`: `title.txt`, `pr.md`, `report.md` (issue and email; the whole set folded, marker last), `summary.md`. The last three have the cover, the loglines and one table, a column a language: **Video** (address from links by file name, else `RUN_URL`; length; size), **Script book** (PDF, text), **Script** (tries, length), **Read before posting** (names). A failed language has a column and its problems; what is not made says "not made, see the run". Links come from `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR`. Script text is escaped: no comment, tag, link or mention.
+
+Phases: 1 words and settings (`words.py`, `settings.py`, `test_words.py`, `test_settings.py`, the fixture's `show.toml`, `look.py`, `stage.py`); 2 the book (`book.py`, `test_book.py`, `conftest.py`, `requirements.*`); 3 the report (`episode.py`, `test_episode.py`); 4 commands and README (`__main__.py`, `test_book.py`, `test_episode.py`, `test_project.py`). In the fixture `host_sheet()` becomes a picture and `stills()` one a segment, so `test_settings.py` must change: never freeze these.
 
 ## Piece 5: The staged workflow
 
