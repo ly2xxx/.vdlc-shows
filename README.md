@@ -2,7 +2,30 @@
 
 The engine behind daily cartoon stand-up shows. Each day it finds the stories, writes a two to three minute set about one of them, checks it against the facts, records the voice, films the video, makes the script book and opens a pull request for a person to review.
 
-It is being built in pieces, and the workflow that runs all of this comes last. Today it can check a show's folder, list the day's stories, take a pick, write the scripts, record the voice, film the video, make the script book, say what was made and send an email. The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
+The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
+
+## The daily run
+
+[`vdlc-github-show.yml`](.github/workflows/vdlc-github-show.yml) makes an episode on GitHub Actions, one job for each stage. Each job's page says what it made.
+
+| Job | Makes | Its page says |
+| :-- | :-- | :-- |
+| 1 · Find the stories | An issue with the day's stories, the best first | The stories |
+| 2 · Write the script | The script in each language, from the first story. When none passes the checks, from the second or the third | Each try and what the checks found |
+| 3 · Record the voice | The voice, for each language on its own from here | The voice and its length |
+| 4 · Film the video | The video, to download for 30 days | Its length, size and loudness |
+| 5 · Make the script book | The PDF, the text and the cover, while the video is being filmed | Its pages |
+| 6 · Open the pull request | The pull request with the scripts and books, a comment on the issue and an email | A table of all that was made |
+| Report what went wrong | Only after a failure: a comment on the issue with the reason | The same |
+
+A video, voice or book that fails never stops the pull request. A reply `/pick 2 focus on the price` on the issue makes another story, starting at job 2.
+
+To run a show with it:
+
+1. Make the show's folder, below.
+2. Copy [`templates/show.yml`](templates/show.yml) to `.github/workflows/` in the studio repository. Change its names, folder and hour, and put this repository's full commit id where it says `COMMIT`. The show then runs exactly that version of the engine until you change it.
+3. Add the secret `OLLAMA_API_KEY`, and the `MAIL_…` ones if you want emails.
+4. In the studio repository, under Settings → Actions → General, allow GitHub Actions to create pull requests.
 
 ## A show
 
@@ -69,7 +92,7 @@ takes one story from that issue. `--pick 2` with `--language` and `--note` does 
 python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
 ```
 
-writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`.
+writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`. With `--issue issue.md`, the next stories on that issue have their turn when no script passes, up to the third.
 
 ```bash
 python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/<name>
@@ -101,6 +124,14 @@ python -m vdlc_shows mail --show shows/my-show --subject "Tonight" --body-file r
 
 sends an email. Without the mail settings, or with wrong ones, it says so and the run goes on.
 
+```bash
+python -m vdlc_shows settings --show shows/my-show
+```
+
+prints the show's name and prefix as `NAME=value` lines for the workflow, with those of the variables in `VARIABLES`, a JSON object, that are the show's.
+
+On GitHub the commands also write to the run: what they made to `GITHUB_STEP_SUMMARY`, and what the next steps need to `GITHUB_OUTPUT`, such as `stories`, `books` and, after an error, `problem`.
+
 ## Settings in the environment
 
 | Name | For |
@@ -110,6 +141,7 @@ sends an email. Without the mail settings, or with wrong ones, it says so and th
 | `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR` | The links in the report, set by the workflow: `owner/name`, the episode's branch or commit, the issue's number, the run's address and the pull request's |
 | `VDLC_SHOWS_MODELS` | Another folder for the voice model than `~/.cache/vdlc-shows/kokoro` |
 | `<PREFIX>_MODEL` | Another text model for one show, such as `MY_SHOW_MODEL` |
+| `<PREFIX>_LANGUAGE` | The languages of the day's episode, all, english or chinese, such as `MY_SHOW_LANGUAGE` |
 | `<PREFIX>_VOICE`, `<PREFIX>_VOICE_<LANGUAGE>` | Another voice, for the show's main language and for its other one, such as `MY_SHOW_VOICE_ZH` |
 
 ## Tests
@@ -118,4 +150,4 @@ sends an email. Without the mail settings, or with wrong ones, it says so and th
 python -m pytest -q
 ```
 
-They need no network, key, mail server or voice model. One of them films a short video when `ffmpeg` is there.
+They need no network, key, mail server or voice model. One of them films a short video when `ffmpeg` is there. `tests/test_rehearsal.py` runs the whole workflow from start to end, with its real scripts and stand-ins for GitHub, the model, the voice and `ffmpeg`; it needs `git` and `jq`.

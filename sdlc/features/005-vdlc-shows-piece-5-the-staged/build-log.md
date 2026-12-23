@@ -61,3 +61,21 @@ Ten whole runs of the workflow, side by side, with its real scripts, `git` and `
 
 - What runs a job is in `tests/actions.py`, which phase 2's tests need too; `stand_in.py` is the engine with stand-ins for what it calls. The plan puts the first into `stand_in.py`.
 - The rehearsal also covers a day without a story, a video that runs out of time, stories that were made already, a script that no try gets right, a wrong request, which secret reaches which step, and text that tries to run a command.
+
+## Phase 4: Template and README
+
+Status: built. Files changed: templates/show.yml, README.md, tests/test_template.py, tests/test_project.py.
+
+The workflow a show copies, tested for who can start it and what it hands over, and the README's part on the daily run and how to start a show.
+
+**Checks**
+
+- `python -m pytest tests/test_template.py tests/test_project.py -v`: 25 passed
+- `sdlc_stage.py verify --phase 4`: exit 0
+
+**Deviations**
+
+- The plan names another repository for the engine; the template has the real one, `ly2xxx/.vdlc-shows`.
+- The conditions on who may pick stand on the show's one job, which calls the workflow. The plan has a job of its own before it.
+- The template has `COMMIT` where the engine's full commit goes, so a copy that wasn't finished fails at once instead of running another version. The plan wants the engine's own commit there, which no file can hold about itself.
+- `test_project.py` now also looks for the shows' names in the two actions.

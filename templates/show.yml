@@ -1,0 +1,71 @@
+# My Show: copy this file to .github/workflows/my-show.yml in your repository, then change every "my-show" and "My Show", the folder, the hour and COMMIT.
+# It says when the show runs and who may pick a story; the stages themselves are in the engine's vdlc-github-show.yml.
+#
+# Every day it finds the stories, opens an issue with them (GitHub emails it to the owner) and makes the first one: a pull request to review.
+# For another story, reply "/pick 2" on the issue (a note may follow: "/pick 2 focus on the price"), or Run workflow with the issue's number.
+#
+# Secret: OLLAMA_API_KEY. Optional: MAIL_USERNAME, MAIL_PASSWORD (for Gmail, an app password), MAIL_TO, MAIL_SERVER; without them there is no email.
+# Optional variables: MY_SHOW_MODEL, MY_SHOW_LANGUAGE (all, english or chinese), MY_SHOW_VOICE, MY_SHOW_VOICE_ZH, OLLAMA_HOST.
+# Settings → Actions → General: allow GitHub Actions to create pull requests.
+name: My Show
+
+run-name: "My Show · ${{ github.event_name == 'issue_comment' && format('episode from #{0}', github.event.issue.number) || (inputs.issue && format('episode from #{0}, pick {1}', inputs.issue, inputs.pick)) || 'daily' }}"
+
+on:
+  schedule:
+    - cron: "17 6 * * *"   # UTC; an odd minute, because GitHub is busiest on the hour
+  workflow_dispatch:
+    inputs:
+      language:
+        description: "all, english or chinese (empty: as the show or the issue says)"
+        default: ""
+        type: string
+      issue:
+        description: "Topics issue number to make an episode from (empty: find the day's stories and make the first)"
+        default: ""
+        type: string
+      pick:
+        description: "Story number on that issue"
+        default: "1"
+        type: string
+      note:
+        description: "Optional note to steer the jokes"
+        default: ""
+        type: string
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:   # one daily run at a time, and each pick its own
+  group: my-show-${{ (github.event_name == 'issue_comment' || inputs.issue) && github.run_id || 'topics' }}
+  cancel-in-progress: false
+
+jobs:
+  show:
+    name: My Show
+    # a comment counts only on a topics issue, as a /pick, from someone who may write here
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (!github.event.issue.pull_request &&
+       contains(github.event.issue.labels.*.name, 'my-show-topics') &&
+       startsWith(github.event.comment.body, '/pick') &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ly2xxx/.vdlc-shows/.github/workflows/vdlc-github-show.yml@COMMIT   # the engine's full commit id: a change there reaches the show only when you change this
+    with:
+      show: shows/my-show
+      language: ${{ inputs.language }}
+      issue: ${{ inputs.issue }}
+      pick: ${{ inputs.pick }}
+      note: ${{ inputs.note }}
+    secrets:
+      OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+      MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+      MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+      MAIL_TO: ${{ secrets.MAIL_TO }}
+      MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
