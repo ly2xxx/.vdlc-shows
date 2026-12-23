@@ -11,11 +11,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
+from . import words
+
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
 LANGUAGES = {"en": "English", "zh": "Chinese"}
-KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "aloud")
-OPTIONAL = ("model", "min_words", "aloud")
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "aloud", "book")
+OPTIONAL = ("model", "min_words", "aloud", "book")
 ALOUD = {"letters": list, "said": dict, "capitals": list, "readings": dict}   # words the voice gets wrong, and how it should read them
+BOOK = {"intro": list, "notes": dict, "words": dict}   # what a script book says about the show, for each language
 PREFIX = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 
 
@@ -39,6 +42,7 @@ class Show:
     model: str = DEFAULT_MODEL
     min_words: int = 0           # the fewest words of news a story needs
     aloud: dict = field(default_factory=dict)   # words the voice gets wrong: any of ALOUD
+    book: dict = field(default_factory=dict)    # for each language, what its script book says: any of BOOK
 
     def env(self, setting: str, default: str = "") -> str:
         """The variable for this show, such as MY_SHOW_MODEL for the prefix my-show. An empty one counts as not set."""
@@ -82,6 +86,31 @@ def _aloud(table: object) -> list[str]:
     return problems
 
 
+def _book(table: object) -> list[str]:
+    if not isinstance(table, dict):
+        return ["book must be a table"]
+    problems = []
+    for language, says in table.items():
+        where = f"book.{language}"
+        if language not in words.WORDS:
+            problems.append(f"{where} must be one of {', '.join(words.WORDS)}")
+            continue
+        if not isinstance(says, dict):
+            problems.append(f"{where} must be a table")
+            continue
+        problems += [f"{where}.{key} is not a setting" for key in says if key not in BOOK]
+        for key, kind in BOOK.items():
+            value = says.get(key, kind())
+            texts = value.values() if isinstance(value, dict) else value
+            if not isinstance(value, kind) or not all(isinstance(item, str) if key == "words" else _is_text(item) for item in texts):
+                problems.append(f"{where}.{key} must be a {'table' if kind is dict else 'list'} of texts")
+                continue
+            problems += [f"{where}.{key}: {{{place}}} is not something the book can fill in" for item in texts for place in words.places(item)]
+            if key == "words":
+                problems += [f"{where}.words.{word} is not one of the book's words" for word in value if word not in words.WORDS[language]]
+    return problems
+
+
 def _problems(data: dict) -> list[str]:
     problems = [f"{key} is not a setting" for key in data if key not in KEYS]
     problems += [f"{key} is missing" for key in KEYS if key not in data and key not in OPTIONAL]
@@ -101,6 +130,8 @@ def _problems(data: dict) -> list[str]:
         problems.append("min_words must be a whole number, 0 or more")
     if "aloud" in data:
         problems += _aloud(data["aloud"])
+    if "book" in data:
+        problems += _book(data["book"])
     voices = data.get("voices")
     if "voices" in data and not isinstance(voices, dict):
         problems.append("voices must be a table")
@@ -125,4 +156,4 @@ def load(folder: Path | str) -> Show:
         raise SettingsError(problems)
     return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
                 seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip(),
-                min_words=data.get("min_words", 0), aloud=data.get("aloud", {}))
+                min_words=data.get("min_words", 0), aloud=data.get("aloud", {}), book=data.get("book", {}))

@@ -19,8 +19,9 @@ class Show:
         return Image.new("RGB", (64, 36), (250, 200, 40) if talking else (40, 40, 60))
 
     def stills(self):
-        return [self.frame(timing.LEAD + row["start"]) for row in timing.timeline(self.script)]
+        first = {row["index"]: row["start"] for row in reversed(timing.timeline(self.script))}
+        return [self.frame(timing.LEAD + first[index]) for index in sorted(first)]
 
 
 def host_sheet():
-    return look.MARKER
+    return Image.new("RGB", (64, 20), look.PAPER)
