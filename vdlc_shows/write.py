@@ -139,8 +139,9 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
     marker = _marker(show, picked["topic"], facts, picked["day"])
     if books and not marker:
         warning(show.name, "this story can't be marked as made, so it could be suggested again")
+    about = topics.about(show, dt.date.fromisoformat(picked["day"]), picked["topic"], source) if source else ""
     made.parent.mkdir(parents=True, exist_ok=True)
-    _save(made, {"episode": name, "day": picked["day"], "number": picked.get("number"), "marker": marker, "books": books, "failed": failed})
+    _save(made, {"episode": name, "day": picked["day"], "number": picked.get("number"), "marker": marker, "books": books, "failed": failed, "about": about})
     output("name", f"{show.prefix}-{name}")
     output("books", json.dumps([book | {"label": LANGUAGES[book["language"]]} for book in books]))
     output("folders", "\n".join(book["folder"] for book in books))
