@@ -8,3 +8,5 @@ soundfile
 kokoro-onnx
 misaki[zh]
 reportlab
+# only the tests: they read the workflows
+pyyaml

@@ -23,3 +23,24 @@ Every command says what it made on the run's page, in short lines without folder
 - `settings` prints only the variables that are set, so a default of the engine stays a default.
 - When the last story's news can't be read, or the story was picked by a person, the error is the command's own and its exit code is 2, as before. The day's next stories take over only in between.
 - The model's and the news' words are shown as they were written, through `episode.said`: they can't add a heading, a comment or a mention to the page.
+
+## Phase 2: The workflow
+
+Status: built. Files changed: `.github/workflows/vdlc-github-show.yml`, `.github/actions/prepare/action.yml`, `.github/actions/say-why/action.yml`, `.github/actionlint.yaml`, requirements.in, requirements.txt, tests/actions.py, tests/test_workflow.py.
+
+The reusable workflow with one job for each stage, its two actions, and a small stand-in for GitHub Actions that reads the workflow as it is, for this phase's tests and the next one's.
+
+**Checks**
+
+- `python -m pytest tests/test_workflow.py -v`: 18 passed
+- `sdlc_stage.py verify --phase 2`: exit 0
+
+**Deviations**
+
+- `prepare` has the inputs `show`, `variables` and `tools`, and `say-why` has `stage`, `key` and `problem`: the plan had to guess them. An apt step has 60 or 120 seconds, not 300, so three tries fit in the job's limit.
+- `film` and `book` wait for `voice` in every language, then each looks for its own language's voice. Languages have their full names in the jobs' names.
+- A book, the day's scripts and what each stage made are passed on by name, each with an error when a file is missing.
+- `report` uses neither the engine nor the two actions: it must work when they are what failed. It needs only the reasons the other jobs left.
+- Files are added by name with `find`, all but WAV and MP4, for the reason in the design's facts.
+- `MAIL_PORT` isn't a secret of the workflow: the design doesn't name it, neither show sets it, and the engine's default is used.
+- Tried on GitHub before the plan was written, with an invented show and stand-ins for the model, the issue and the push: one run where all goes well, and one where the Chinese video and book fail and the rest goes on.
