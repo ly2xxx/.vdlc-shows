@@ -15,7 +15,7 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Piece 5: its section needs its exact names first. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
+Piece 5: its section now has its exact names, tried on GitHub with an invented show. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
 
 ## Deviations and follow-ups
 
