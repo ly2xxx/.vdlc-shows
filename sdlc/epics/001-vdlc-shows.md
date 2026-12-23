@@ -5,7 +5,7 @@ Design: [`docs/vdlc-shows.md`](../../docs/vdlc-shows.md) · Base branch: `main` 
 | Piece | Feature | Issue | Pull request | Status |
 | :-- | :-- | :-- | :-- | :-- |
 | 1: The base | `001-vdlc-shows-piece-1-the-base` | [2](https://github.com/ly2xxx/.vdlc-shows/issues/2) | [7](https://github.com/ly2xxx/.vdlc-shows/pull/7) | merged |
-| 2: Topics and scripts | | | | planned |
+| 2: Topics and scripts | `002-vdlc-shows-piece-2-topics-and` | [15](https://github.com/ly2xxx/.vdlc-shows/issues/15) | [21](https://github.com/ly2xxx/.vdlc-shows/pull/21) | merged |
 | 3: Voice, sound and video | | | | planned |
 | 4: Script book and report | | | | planned |
 | 5: The staged workflow | | | | planned |
@@ -15,7 +15,7 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Piece 2. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
+Piece 3: its section needs its exact names first. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
 
 ## Deviations and follow-ups
 
@@ -26,3 +26,10 @@ Piece 1, all in its [build log](../features/001-vdlc-shows-piece-1-the-base/buil
 - The email code is the shows' own, moved. A missing attachment is left out without a note, as the design says and the plan didn't.
 - `warning(title, text)` is in `report.py`, for every later piece.
 - The first review found that a mail warning could repeat a mail setting. Fixed before the merge: it now gives only the kind of error and the server's code.
+
+Piece 2, all in its [build log](../features/002-vdlc-shows-piece-2-topics-and/build-log.md):
+
+- The first plan couldn't be built: it froze a test that has to change with the piece. The design was made plainer and the plan written again.
+- `length` counts the 0.4 second pause between two segments, as the videos have it. One show's own check doesn't count it, so its limit in `show.toml` must be 3 seconds higher when it moves, to give the same verdicts.
+- `4K` is 4 and 4000 in both languages. One of the shows read only the whole amount; no committed text reads differently.
+- The pipeline's pull request was merged before its own `tests` run had started: a run on a pull request that the pipeline's bot opens waits, and ends as failed when the pull request closes. The same code had passed on phase 4's pull request and in the pipeline, and passed again on `main`.
