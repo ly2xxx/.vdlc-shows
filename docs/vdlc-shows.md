@@ -23,9 +23,6 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - `sources.py` has `items(made)`, `facts(topic)`, `arrange(stories, items, made)` and `mark(topic, facts, day)`; `prompts.py` has `INTRO`, `topics(items)` and `script(facts, language, source)`; `checks.py` has `CARDS`, `HOOK` and `problems(script, facts, language)`. Piece 2 says what each does. `stage.py` has `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`.
 - Python 3.12 reads TOML with `tomllib` (standard library, binary file); a syntax error is `tomllib.TOMLDecodeError`, a `ValueError`.
 - Ollama: `POST {host}/api/chat` with `{"model", "messages": [{"role": "user", "content"}], "stream": false, "format": "json"}` and `Authorization: Bearer <key>` answers `{"message": {"content": "<JSON as text>"}}`. The default host is `https://ollama.com`.
-- Piece 4 adds `reportlab` to `requirements.in`, and to `requirements.txt` `reportlab==5.1.3` and `charset-normalizer==3.5.3`. Everything else it uses is pinned there already.
-- ReportLab: `canvas.Canvas(file, pagesize=A4)`, y from the bottom; `pdfmetrics.registerFont(TTFont(name, path))`, `pdfmetrics.stringWidth(text, font, size)`; `TTFont(name, path).face.charToGlyph` has the letters a font can draw. Its package has `fonts/Vera.ttf` and `VeraBd.ttf`, no Chinese: tests use these.
-- Fonts, all under `/usr/share/fonts/truetype/`: `dejavu/DejaVuSans.ttf` and `dejavu/DejaVuSans-Bold.ttf` (package `fonts-dejavu-core`), `wqy/wqy-zenhei.ttc` (`fonts-wqy-zenhei`, one weight). `tests.yml` installs them; the pipeline's own check may not have them.
 - Checks use `ruff==0.17.8` and actionlint 1.7.7: `actionlint_1.7.7_linux_amd64.tar.gz` from its GitHub release `v1.7.7`, SHA-256 `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`, run as `./actionlint -shellcheck= -pyflakes=`.
 - Pinned actions: `actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0`, `actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0`.
 - The pipeline installs `requirements.txt` and pytest, and runs `python -m pytest -q` from the root.
@@ -60,6 +57,14 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - The model's files are in `VDLC_SHOWS_MODELS` or `~/.cache/vdlc-shows/kokoro`. Filming needs `ffmpeg`.
 - Tests: `test_voice.py` has `SET`, a short script, and `Speaker`, a stand-in for the model. `Test Night`'s stage draws real small frames.
 
+**Piece 4** (`004-vdlc-shows-piece-4-script-book`):
+
+- `words.py`: `WORDS`, `PLACES`, `fill`, `places`, `reaction`. `settings.Show.book`: the `[book.en]` and `[book.zh]` tables of `show.toml` with `intro`, `notes` and `words`, `{}` without them. `checks.py` may have `describe(card, language)`.
+- `book.py`: `make(show, folder) -> (pdf, pages)` writes `script.md`, `<prefix>-<episode>.pdf` and `cover.jpg`. The PDF needs `fonts-dejavu-core` for English and `fonts-wqy-zenhei` for Chinese; the stage may need them too.
+- `episode.py`: `report(show, made, out_dir, links=None, skipped=()) -> title` writes `title.txt`, `pr.md`, `report.md` (issue and email) and `summary.md` (`$GITHUB_STEP_SUMMARY`). It reads the episodes' folders, with the videos where they are there, and `REPO` (`owner/name`), `REF` (the episode's branch or commit), `ISSUE` (number), `RUN_URL` and `PR` (address). A missing one leaves its links out. `pr.md` is needed before `PR` exists: run it again after the pull request is open.
+- Commands: `book --show --episode`, `report --show --made --out-dir [--links JSON] [--skipped TEXT]...`; the JSON is `{"<video's file name>": "<address>"}`.
+- Tests: `conftest.py` has `fonts`, which puts ReportLab's own fonts in the books. A stage's `stills()` gives one picture for each segment.
+
 ## Piece 1: The base
 
 Built: see Done, the [spec](../sdlc/features/001-vdlc-shows-piece-1-the-base/spec.md) and the [build log](../sdlc/features/001-vdlc-shows-piece-1-the-base/build-log.md).
@@ -74,15 +79,7 @@ Built: see Done, the [spec](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/
 
 ## Piece 4: Script book and report
 
-Two commands. Safe Mode's book is the layout to keep; both shows get it.
-
-**`words.py`**: `WORDS`, what a book says around the script in `en` and `zh`; `PLACES`; `fill(text, values)` replaces only known `{place}`s, never `str.format`; `places(text)` lists unknown ones; `reaction(says, language)`: a sound in Chinese. `show.toml` may have `[book.<en or zh>]` with `intro` (texts), `notes` (label = text) and `words` (other words than `WORDS`, may be empty): `Show.book`, `{}` without it. Anything else is a problem naming its key; a language the show leaves out is not.
-
-**`book --show --episode`**, `book.make(show, folder) -> (pdf, pages)`: `script.md`, `<prefix>-<episode>.pdf`, `cover.jpg` (first still, quality 88), all made before one is written. A4: title page, host page (`host_sheet()`, `notes`), adaptation notes when the script has them, a page for each segment with its still, the fact sheet with each section's lines and its source's `url`. Page numbers; "(continued)" headings; a spoken line, a row and a source's name stay together; nothing runs off a page. Times from `apply_timing`, else estimated. `checks.describe(card, language)`, optional, gives a card in words; without it, its texts. The PDF simplifies letters its font lacks; `script.md` keeps them. A bad episode is a `ValueError`, a missing font an `OSError` naming its package.
-
-**`report --show --made --out-dir [--links JSON] [--skipped TEXT]...`**, `episode.report(show, made, out_dir, links=None, skipped=()) -> title`: `title.txt`, `pr.md`, `report.md` (issue and email; the whole set folded, marker last), `summary.md`. The last three have the cover, the loglines and one table, a column a language: **Video** (address from links by file name, else `RUN_URL`; length; size), **Script book** (PDF, text), **Script** (tries, length), **Read before posting** (names). A failed language has a column and its problems; what is not made says "not made, see the run". Links come from `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR`. Script text is escaped: no comment, tag, link or mention.
-
-Phases: 1 words and settings (`words.py`, `settings.py`, `test_words.py`, `test_settings.py`, the fixture's `show.toml`, `look.py`, `stage.py`); 2 the book (`book.py`, `test_book.py`, `conftest.py`, `requirements.*`); 3 the report (`episode.py`, `test_episode.py`); 4 commands and README (`__main__.py`, `test_book.py`, `test_episode.py`, `test_project.py`). In the fixture `host_sheet()` becomes a picture and `stills()` one a segment, so `test_settings.py` must change: never freeze these.
+Built: see Done, the [spec](../sdlc/features/004-vdlc-shows-piece-4-script-book/spec.md) and the [build log](../sdlc/features/004-vdlc-shows-piece-4-script-book/build-log.md).
 
 ## Piece 5: The staged workflow
 

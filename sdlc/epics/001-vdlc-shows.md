@@ -7,7 +7,7 @@ Design: [`docs/vdlc-shows.md`](../../docs/vdlc-shows.md) · Base branch: `main` 
 | 1: The base | `001-vdlc-shows-piece-1-the-base` | [2](https://github.com/ly2xxx/.vdlc-shows/issues/2) | [7](https://github.com/ly2xxx/.vdlc-shows/pull/7) | merged |
 | 2: Topics and scripts | `002-vdlc-shows-piece-2-topics-and` | [15](https://github.com/ly2xxx/.vdlc-shows/issues/15) | [21](https://github.com/ly2xxx/.vdlc-shows/pull/21) | merged |
 | 3: Voice, sound and video | `003-vdlc-shows-piece-3-voice-sound` | [24](https://github.com/ly2xxx/.vdlc-shows/issues/24) | [29](https://github.com/ly2xxx/.vdlc-shows/pull/29) | merged |
-| 4: Script book and report | | | | planned |
+| 4: Script book and report | `004-vdlc-shows-piece-4-script-book` | [32](https://github.com/ly2xxx/.vdlc-shows/issues/32) | [37](https://github.com/ly2xxx/.vdlc-shows/pull/37) | merged |
 | 5: The staged workflow | | | | planned |
 
 Status is one of: `planned`, `building` (the run has started), `in review` (the
@@ -15,7 +15,7 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Piece 4: its section needs its exact names first. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
+Piece 5: its section needs its exact names first. After piece 5, the two shows move onto the engine: pieces 6 and 7 of the [whole plan](https://github.com/ly2xxx/yang_film_studio/blob/main/docs/vdlc-shows.md).
 
 ## Deviations and follow-ups
 
@@ -39,3 +39,9 @@ Piece 3, all in its [build log](../features/003-vdlc-shows-piece-3-voice-sound/b
 - The words that only one show needs read differently are in its `show.toml`, under `[aloud]`; the engine keeps only general Mandarin readings.
 - A closing quote after a full stop is the end of a sentence, so the voice breathes there. One of the shows went straight on; two committed lines change.
 - A real episode of each show, in English and Chinese, was recorded and filmed with it before the plan was written.
+
+Piece 4, all in its [build log](../features/004-vdlc-shows-piece-4-script-book/build-log.md):
+
+- Both shows' books have one layout, the newer show's, whose two committed books come out the same, pixel for pixel. The other show's book keeps its text and pictures and changes its look a little.
+- What a show's book says about its host and how to read it stands in its `show.toml`, under `[book.en]` and `[book.zh]`.
+- The report reads a script's tries and names from `check.json`; the plan looked in `script.json`.
