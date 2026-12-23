@@ -39,3 +39,25 @@ Status: built. Files changed: vdlc_shows/book.py, requirements.in, requirements.
 - The tests read what ReportLab is asked to draw instead of a stand-in canvas, so the real PDF is made in each of them. One test uses the real fonts, where they are installed.
 - The episode of the tests stands in `test_book.py`, and `conftest.py` has the fonts that every test may use.
 - `conftest.py` also takes `REPO`, `REF`, `ISSUE`, `RUN_URL` and `PR` away from every test, for phase 3.
+
+## Phase 3: Episode report
+
+Status: built. Files changed: vdlc_shows/episode.py, tests/test_episode.py.
+
+`episode.report` says what a run made, with one table for the pull request, the issue, the email and the run's page: the video, the script book, the script and the names to read before posting, in a column for each language.
+
+**Checks**
+
+- `python -m pytest tests/test_episode.py -v`: 19 passed
+- `sdlc_stage.py verify --phase 3`: exit 0
+
+**Deviations**
+
+- The number of tries and the names to read come from `check.json`, where `write` puts them. The plan looks for them in `script.json`, where they never are, and lists what was skipped as names; it says under Open questions that `check.json` may be right.
+- `made` is the path of `made.json`, as the command gets it, so a damaged file is one clear error.
+- The PDF and the text are links to their files on the branch. The plan names them without a link.
+- The three texts are not the same: only the issue and the email have the whole set, folded, and the run's page has no marker, since nothing reads it there.
+- `PR` is the pull request's address, as the step that opens it gives it. The plan takes it for a number.
+- The title is the titles of the sets. `made.json` has none.
+- Text from the script is shown as it was written, with backslashes before what GitHub would read as style, as both shows do. The plan writes brackets and parentheses as codes.
+- A failed language's problems are a list, at most 12, so a long one doesn't fill the page.
