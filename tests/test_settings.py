@@ -142,3 +142,15 @@ def test_module_import_error_propagates(folder):
     (folder / "sources.py").write_text('raise RuntimeError("boom")\n', encoding="utf-8")
     with pytest.raises(RuntimeError, match="boom"):
         settings.load(folder).module("sources")
+
+
+def test_min_words_is_optional_and_a_whole_number(folder):
+    toml = folder / "show.toml"
+    before = toml.read_text(encoding="utf-8")
+    assert settings.load(folder).min_words == 0
+    toml.write_text("min_words = 90\n" + before, encoding="utf-8")
+    assert settings.load(folder).min_words == 90
+    for wrong in ("-1", "true", '"90"', "1.5"):
+        toml.write_text(f"min_words = {wrong}\n" + before, encoding="utf-8")
+        with pytest.raises(settings.SettingsError, match="min_words must be a whole number"):
+            settings.load(folder)
