@@ -7,14 +7,15 @@ import os
 import re
 import sys
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import ModuleType
 
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
 LANGUAGES = {"en": "English", "zh": "Chinese"}
-KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words")
-OPTIONAL = ("model", "min_words")
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "aloud")
+OPTIONAL = ("model", "min_words", "aloud")
+ALOUD = {"letters": list, "said": dict, "capitals": list, "readings": dict}   # words the voice gets wrong, and how it should read them
 PREFIX = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 
 
@@ -37,6 +38,7 @@ class Show:
     voices: dict[str, str]
     model: str = DEFAULT_MODEL
     min_words: int = 0           # the fewest words of news a story needs
+    aloud: dict = field(default_factory=dict)   # words the voice gets wrong: any of ALOUD
 
     def env(self, setting: str, default: str = "") -> str:
         """The variable for this show, such as MY_SHOW_MODEL for the prefix my-show. An empty one counts as not set."""
@@ -66,6 +68,20 @@ def _is_text(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
+def _aloud(table: object) -> list[str]:
+    if not isinstance(table, dict):
+        return ["aloud must be a table"]
+    problems = [f"aloud.{key} is not a setting" for key in table if key not in ALOUD]
+    for key, kind in ALOUD.items():
+        value = table.get(key, kind())
+        if not isinstance(value, kind) or not all(_is_text(item) for item in (value.values() if kind is dict and isinstance(value, dict) else value)):
+            problems.append(f"aloud.{key} must be a {'table' if kind is dict else 'list'} of texts")
+        elif key == "readings":
+            problems += [f"aloud.readings.{word} must have one syllable with its tone for each character, such as dian3 qiu2"
+                         for word, sounds in value.items() if not re.fullmatch(r"[a-z]+[1-5]( [a-z]+[1-5])*", sounds) or len(sounds.split()) != len(word)]
+    return problems
+
+
 def _problems(data: dict) -> list[str]:
     problems = [f"{key} is not a setting" for key in data if key not in KEYS]
     problems += [f"{key} is missing" for key in KEYS if key not in data and key not in OPTIONAL]
@@ -83,6 +99,8 @@ def _problems(data: dict) -> list[str]:
         problems.append("seconds must be the shortest and the longest set, two rising whole numbers")
     if "min_words" in data and not (type(data["min_words"]) is int and data["min_words"] >= 0):
         problems.append("min_words must be a whole number, 0 or more")
+    if "aloud" in data:
+        problems += _aloud(data["aloud"])
     voices = data.get("voices")
     if "voices" in data and not isinstance(voices, dict):
         problems.append("voices must be a table")
@@ -107,4 +125,4 @@ def load(folder: Path | str) -> Show:
         raise SettingsError(problems)
     return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
                 seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip(),
-                min_words=data.get("min_words", 0))
+                min_words=data.get("min_words", 0), aloud=data.get("aloud", {}))
