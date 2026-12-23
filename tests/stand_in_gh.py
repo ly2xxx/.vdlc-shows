@@ -1,7 +1,8 @@
 """Answers as GitHub's command-line tool would, from the folder STAND_IN_CALLS, and keeps there what it was told.
 
-issue.md is the topics issue's text, comments.md every comment, calls.txt every call. STAND_IN_FAILS with "pull" refuses the pull request.
+issue.md is the topics issue's text, comments.md every comment, calls.txt every call. STAND_IN_FAILS with "pull" refuses the pull request, and with "repeat" an earlier one says what its episode told.
 """
+import datetime as dt
 import json
 import os
 import subprocess
@@ -12,6 +13,8 @@ HERE, ARGS = Path(os.environ["STAND_IN_CALLS"]), sys.argv[1:]
 PULLS = [{"head": {"ref": "test-night/a", "repo": {"full_name": "owner/studio"}}, "base": {"repo": {"full_name": "owner/studio"}}, "body": "<!-- test-night-story 2026-12-21 test:1 -->"},
          {"head": {"ref": "test-night/b", "repo": {"full_name": "stranger/studio"}}, "base": {"repo": {"full_name": "owner/studio"}}, "body": "<!-- test-night-story 2026-12-21 test:2 -->"},
          {"head": {"ref": "other/c", "repo": {"full_name": "owner/studio"}}, "base": {"repo": {"full_name": "owner/studio"}}, "body": None}]
+if "repeat" in os.environ.get("STAND_IN_FAILS", "").split():   # today's episode told the first story, from another article
+    PULLS[0]["body"] += f"\n\n<!-- test-night-about {dt.datetime.now(dt.timezone.utc).date()} " + '{"title":"Going *Up*","logline":"A lift talks.","news":["The Lift Wants a Word, says Everyone"]} -->'
 COMMENTS = [{"user": {"login": "stranger"}, "body": "<!-- test-night-story 2026-12-21 test:3 -->"}, {"user": {"login": "github-actions[bot]"}, "body": "Superseded by #6."}]
 
 

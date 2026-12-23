@@ -185,6 +185,130 @@ def test_slug_cuts_at_a_word(text, expected):
     assert topics.slug(text) == expected and len(expected) <= 60
 
 
+# ---------------------------------------------------------------- the same news again
+
+TOLD = {"day": "2026-12-21", "title": "The -- Loud --> Kettle", "logline": "A kettle sings.", "news": ["A kettle <whistles>"]}
+
+
+def about(show, day="2026-12-21", **changes):
+    told = TOLD | changes
+    return topics.about(show, dt.date.fromisoformat(day), {"sources": [{"title": title} for title in told["news"]]}, {"title": told["title"], "logline": told["logline"]})
+
+
+def test_about_writes_an_escaped_data_line(show):
+    line = about(show, news=[f"News --> {n}\n-- two" for n in range(9)])
+    start = "<!-- test-night-about 2026-12-21 "
+    assert line.startswith(start) and line.endswith(" -->") and "\n" not in line
+    raw = line.removeprefix(start).removesuffix(" -->")
+    data = json.loads(raw)
+    assert list(data) == ["title", "logline", "news"] and data["title"] == TOLD["title"] and "--" not in raw
+    assert data["news"] == [f"News --> {n} -- two" for n in range(6)]
+
+
+def test_recent_keeps_today_and_yesterday_once_and_ignores_others(show):
+    today, yesterday = about(show, "2026-12-22", title="Today"), about(show)
+    lines = ["Merge it.", "<!-- test-night-story 2026-12-21 test:1 -->", today, today, yesterday, about(show, "2026-12-20", title="Long ago"), about(show, "2026-12-23", title="Later"),
+             yesterday.replace("test-night", "other"), "<!-- test-night-about 2026-12-21 {broken -->"]
+    for end in ("\n", "\r\n"):
+        assert topics.recent(show, end.join(lines), DAY) == [TOLD | {"day": "2026-12-22", "title": "Today"}, TOLD]
+    assert topics.recent(show, "", DAY) == [] and topics.made(show, "\n".join(lines)) == ["2026-12-21 test:1"]
+
+
+@pytest.mark.parametrize("data", ["[1]", "{}", '{"title":[1],"logline":"","news":[]}', '{"title":"x","logline":"","news":"x"}', '{"title":"x","logline":"","news":[1]}'])
+def test_recent_leaves_out_damaged_data(show, data):
+    assert topics.recent(show, f"<!-- test-night-about 2026-12-21 {data} -->", DAY) == []
+
+
+def test_about_uses_titles_not_source_text(show):
+    line = topics.about(show, DAY, {"sources": [{"title": "Safe", "text": ["SECRET ARTICLE TEXT"]}]}, {"title": "T", "logline": "L"})
+    assert "Safe" in line and "SECRET ARTICLE TEXT" not in line
+
+
+@pytest.fixture
+def ask(show, monkeypatch):
+    """The list's order after the question about 3 stories, or as many as wanted, and the prompts. An answer may be an error."""
+    def run(answer, stories=3, made=(), episodes=(TOLD,)):
+        prompts, items = [], [item(n, title=f"Item {n}", text=[f"start{n} " + "word " * 58 + "last", "TOO_FAR " * 40]) for n in range(1, 6)]
+
+        def chat(prompt, name):
+            prompts.append((prompt, name))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        monkeypatch.setattr(llm, "available", lambda: True)
+        monkeypatch.setattr(llm, "chat_json", chat)
+        return topics.repeats_last(show, [topics.story([n], items, f"Story {n}", {"why": f"why{n}"}) for n in range(1, stories + 1)], items, list(made), list(episodes)), prompts
+    return run
+
+
+def titles(stories):
+    return [(one["title"], one.get("repeats")) for one in stories]
+
+
+def test_repeats_last_asks_the_model_once_with_the_rules_and_samples(show, ask):
+    ((prompt, name),) = ask({"same": []}, stories=2)[1]
+    assert name == show.text_model and prompt.startswith("Find repeats\n")
+    for words in ("another\noutlet tells it", "analysis or a review", "NOT the same news when something new happened, even to the same club, person, company or product", "unclear, it is not a repeat",
+                  "A kettle sings.", "A kettle <whistles>", '"n": 2', "Story 2", "why2", "Item 2", "start2", "last"):
+        assert words in prompt, words
+    assert "TOO_FAR" not in prompt and "Item 3" not in prompt
+
+
+def test_repeats_last_marks_and_puts_repeats_last(ask):
+    stories, _ = ask({"same": [{"n": 1, "episode": 1}]})
+    assert titles(stories) == [("Story 2", None), ("Story 3", None), ("Story 1", TOLD["title"])] and "repeats" not in stories[0]
+
+
+def test_repeats_last_ignores_invalid_model_entries(ask):
+    wrong = [1, None, {"n": 1}, {"n": 9, "episode": 1}, {"n": 0, "episode": 1}, {"n": 1, "episode": 2}, {"n": "1", "episode": 1}, {"n": True, "episode": 1}, {"n": [1], "episode": 1}]
+    assert titles(ask({"same": [*wrong, {"n": 2, "episode": 1}]})[0]) == [("Story 1", None), ("Story 3", None), ("Story 2", TOLD["title"])]
+
+
+@pytest.mark.parametrize("answer", [{"same": "bad"}, {"same": []}, {}, [], [{"n": 1, "episode": 1}]])
+def test_repeats_last_keeps_the_list_on_nonsense(ask, answer):
+    assert titles(ask(answer)[0]) == [("Story 1", None), ("Story 2", None), ("Story 3", None)]
+
+
+def test_repeats_last_keeps_the_list_when_the_model_fails(ask, capsys):
+    stories, _ = ask(RuntimeError("SECRET"))
+    out = "".join(capsys.readouterr())
+    assert titles(stories) == [("Story 1", None), ("Story 2", None), ("Story 3", None)] and out.count("::warning") == 1 and "RuntimeError" in out and "SECRET" not in out
+
+
+def test_repeats_last_asks_nothing_without_episodes_or_model(show, ask, monkeypatch):
+    assert ask({}, episodes=())[1] == [] == ask({}, stories=0)[1]
+    one = [story(1)]
+    monkeypatch.setattr(llm, "available", lambda: False)
+    monkeypatch.setattr(llm, "chat_json", lambda prompt, name: pytest.fail("asked"))
+    assert topics.repeats_last(show, one, [item(1)], [], [TOLD]) is one
+
+
+def test_repeats_last_keeps_arrange_first_story_and_drops_added(show, ask, monkeypatch):
+    def arrange(stories, items, made):   # story 3 first, one of its own, and story 2 lost; as copies, which a show may make
+        assert made == ["a marker"] and len(stories) == 3
+        return [dict(stories[2]), topics.story([5], items), dict(stories[0])]
+    monkeypatch.setattr(show.module("sources"), "arrange", arrange)
+    assert titles(ask({"same": [{"n": 4, "episode": 1}]}, stories=4, made=["a marker"])[0]) == [("Story 3", None), ("Story 1", None), ("Story 2", None), ("Story 4", TOLD["title"])]
+
+
+def test_all_repeats_keep_order_and_warn(show, ask, monkeypatch, capsys):
+    monkeypatch.setattr(show.module("sources"), "arrange", lambda *_: pytest.fail("arranged"))
+    stories, _ = ask({"same": [{"n": n, "episode": 1} for n in (2, 1)]}, stories=2)
+    assert titles(stories) == [("Story 1", TOLD["title"]), ("Story 2", TOLD["title"])] and "".join(capsys.readouterr()).count("::warning") == 1
+    body = topics.markdown(show, DAY, stories, BOTH)
+    assert body.count("so it comes after new stories. Reply /pick ") == 2 and "so it is not made today" not in body and "Reply /pick 1 to" in body
+
+
+def test_repeat_note_and_pick_on_a_mixed_issue(show, ask):
+    stories, _ = ask({"same": [{"n": 1, "episode": 1}]}, episodes=[TOLD | {"title": "The *Loud* --> @kettle"}])
+    body = topics.markdown(show, DAY, stories, BOTH)
+    note = "*The same news as the last episode, The \\*Loud\\* --&gt; @\u200bkettle, so it is not made today. Reply /pick 3 to make it anyway.*"
+    assert f"### 3. Story 1\n\n{note}\n" in body and body.count("The same news as") == 1 and body.count("-->") == 1 and "TOO_FAR" not in body
+    assert topics.read_topics(show, body)[2] == stories
+    picked = topics.pick(show, body, 3)
+    assert picked["topic"]["title"] == "Story 1" and picked["topic"]["repeats"] == "The *Loud* --> @kettle" and picked["number"] == 3
+
+
 # ---------------------------------------------------------------- the commands
 
 def test_find_leaves_out_what_was_made(folder, silent, tmp_path, capsys):
@@ -196,6 +320,21 @@ def test_find_leaves_out_what_was_made(folder, silent, tmp_path, capsys):
     done.write_text("<!-- test-night-story 2026-12-21 test:1 test:2 test:3 -->", encoding="utf-8")
     assert main(["find", "--show", str(folder), "--out-dir", str(tmp_path / "out"), "--done", str(done)]) == 0
     assert "No story today" in (tmp_path / "out/topics.md").read_text(encoding="utf-8")
+
+
+def test_find_moves_repeats_and_says_so(folder, tmp_path, monkeypatch, capsys):
+    done, page = tmp_path / "done.txt", tmp_path / "page.md"
+    done.write_text(about(settings.load(folder), title="Yesterday") + "\n<!-- test-night-story 2026-12-21 test:9 -->", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(page))
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "chat_json", lambda prompt, name: {"same": [{"n": 1, "episode": 1}]} if prompt.startswith("Find repeats") else {"stories": [story(1), story(2), story(3)]})
+
+    def find(day):
+        assert main(["find", "--show", str(folder), "--out-dir", str(tmp_path), "--done", str(done), "--date", day]) == 0
+        return titles(topics.read_topics(settings.load(folder), (tmp_path / "topics.md").read_text(encoding="utf-8"))[2])
+    assert find("2026-12-22") == [("Story 2", None), ("Story 3", None), ("Story 1", "Yesterday")]
+    assert page.read_text(encoding="utf-8") == "- Story 1 moved after new stories: the same news as the last episode, Yesterday.\n"
+    assert find("2026-12-23") == [("Story 1", None), ("Story 2", None), ("Story 3", None)]   # two days later it may come first
 
 
 @pytest.fixture

@@ -97,6 +97,7 @@ def report(show: Show, made: Path, out_dir: Path, links: dict | None = None, ski
     where = _load(Path(made))
     try:
         books, failed, marker = [Made(show, book, links or {}) for book in where["books"]], where.get("failed") or [], where.get("marker") or ""
+        hidden = [marker, where["about"]] if where.get("about") else [marker]   # for the next runs
         if not books:
             raise ValueError(f"{made} has no episode: no script passed its checks")
         title = " / ".join(book.title for book in books)
@@ -117,8 +118,8 @@ def report(show: Show, made: Path, out_dir: Path, links: dict | None = None, ski
         "title.txt": [title],
         "pr.md": [f"{show.name} episode for review, from {stories}.", "", f"### {said(title)}", "", *what,
                   "Code checked the numbers. Please check the names, the claims and whether it is funny.", "",
-                  f"Merge to keep the scripts, the facts and the books in the repository. Close it to drop the episode.{again}", "", marker],
-        "report.md": [f"### Episode ready: {said(title)}", "", *what, *then, *sets, marker],   # the marker here too: the pull request may not have opened
+                  f"Merge to keep the scripts, the facts and the books in the repository. Close it to drop the episode.{again}", "", *hidden],
+        "report.md": [f"### Episode ready: {said(title)}", "", *what, *then, *sets, *hidden],   # these here too: the pull request may not have opened
         "summary.md": [f"### {said(title)}", "", *what, *then],
     }
     out_dir = Path(out_dir)

@@ -19,6 +19,7 @@ MAIL = {"MAIL_USERNAME": "show@example.com", "MAIL_PASSWORD": "hunter2", "MAIL_T
 SCHEDULE = {"event_name": "schedule", "event": {}}
 # what fails, what started it, its inputs, its secrets
 RUNS = {"daily": ("", SCHEDULE, {}, MAIL),
+        "repeat": ("repeat", SCHEDULE, {}, {}),
         "trouble": ("write-Lift voice-en film-zh", SCHEDULE, {}, {}),
         "no script": ("write", SCHEDULE, {}, {}),
         "one language": ("write-zh book-en pull", SCHEDULE, {}, {}),
@@ -91,6 +92,16 @@ def test_a_daily_run_makes_the_first_story(runs):
     name = f"test-night-{day}-{LIFT}"
     assert {each.name for each in run.run.artifacts.iterdir()} == {f"{name}-{kind}-{language}" for kind in ("video", "book") for language in ("en", "zh")} \
         | {"work-script"} | {f"work-{stage}-{language}" for stage in ("voice", "film", "book") for language in ("en", "zh")}
+
+
+def test_a_run_after_the_same_news_makes_the_next_story(runs):
+    run = runs["repeat"]
+    assert results(run, skipped="report") and any(name.endswith("-a-chair-goes-on-holiday-4.1") for name in run.branches())
+    page, note = run.pages["1 · Find the stories"], "*The same news as the last episode, Going \\*Up\\*, so it is not made today. Reply /pick 2 to make it anyway.*"
+    assert "- The Lift Wants a Word moved after new stories: the same news as the last episode, Going \\*Up\\*.\n" in page
+    assert page.index("### 1. A Chair") < page.index("### 2. The Lift") < page.index(note) and "Making story 1, **A Chair Goes on Holiday**" in run.comments()[0]
+    for text in (run.told("pull.md"), run.comments()[-1]):   # and tomorrow's run can read what this one told
+        assert "<!-- test-night-about " in text and '"news":["A Chair Goes on Holiday"]' in text
 
 
 def test_the_stories_already_made_here_are_left_out(runs):

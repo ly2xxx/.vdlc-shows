@@ -44,11 +44,17 @@ def _settings(args: argparse.Namespace) -> int:
 
 def _find(args: argparse.Namespace) -> int:
     from . import topics
+    from .episode import said
     show = settings.load(args.show)
     earlier = args.done.read_text(encoding="utf-8") if args.done and args.done.exists() else ""
     done, languages = topics.made(show, earlier), topics.language(show, args.language or show.env("LANGUAGE"), show.languages)
     items = show.module("sources").items(done)
-    stories = topics.suggest(show, items, done)
+    listed = topics.suggest(show, items, done)
+    before = [one["title"] for one in listed]
+    stories = topics.repeats_last(show, listed, items, done, topics.recent(show, earlier, args.date))
+    for n, one in enumerate(stories):
+        if "repeats" in one and before[n] != one["title"]:
+            say(f"- {said(one['title'])} moved after new stories: the same news as the last episode, {said(one['repeats'])}.")
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "topics.md").write_text(topics.markdown(show, args.date, stories, languages), encoding="utf-8")
     output("stories", len(stories))
