@@ -215,7 +215,8 @@ class Run:
         if action == "actions/checkout":
             if given.get("path"):
                 assert (given["repository"], given["ref"]) == ("owner/engine", "e" * 40)
-                shutil.copytree(self.engine, studio / given["path"], ignore=shutil.ignore_patterns(".git", "tests", "sdlc", "docs", "*cache*"))
+                for part in (".github", "vdlc_shows"):   # not the whole folder: it can hold a .venv of some hundred MB
+                    shutil.copytree(self.engine / part, studio / given["path"] / part, ignore=shutil.ignore_patterns("*cache*"))
             else:
                 subprocess.run(["git", "clone", "-q", str(self.repository), str(studio)], check=True)
             return {}
