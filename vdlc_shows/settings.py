@@ -1,0 +1,105 @@
+"""A show's settings: the show.toml in its folder, and the variables a repository may set for it."""
+from __future__ import annotations
+
+import hashlib
+import importlib
+import os
+import re
+import sys
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+
+DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
+LANGUAGES = ("en", "zh")
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model")
+PREFIX = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
+
+
+class SettingsError(ValueError):
+    """What is wrong with a show's folder, all of it at once."""
+
+    def __init__(self, problems: list[str]):
+        super().__init__("; ".join(problems))
+        self.problems = problems
+
+
+@dataclass(frozen=True)
+class Show:
+    folder: Path
+    name: str
+    host: str
+    prefix: str
+    languages: tuple[str, ...]   # the show's main one first
+    seconds: tuple[int, int]     # the shortest and the longest set
+    voices: dict[str, str]
+    model: str = DEFAULT_MODEL
+
+    def env(self, setting: str, default: str = "") -> str:
+        """The variable for this show, such as MY_SHOW_MODEL for the prefix my-show. An empty one counts as not set."""
+        return os.environ.get(f"{self.prefix.replace('-', '_')}_{setting}".upper(), "").strip() or default
+
+    @property
+    def text_model(self) -> str:
+        return self.env("MODEL", self.model)
+
+    def voice(self, language: str) -> str:
+        return self.env("VOICE" if language == self.languages[0] else f"VOICE_{language}", self.voices[language])
+
+    def module(self, name: str) -> ModuleType:
+        """The show's own <name>.py. The folder is a package under a name of its own, so its files can import each other and two shows never mix."""
+        if not (self.folder / f"{name}.py").is_file():
+            raise SettingsError([f"{name}.py is missing"])
+        package = f"vdlc_show_{hashlib.sha256(str(self.folder).encode()).hexdigest()[:12]}"
+        if package not in sys.modules:
+            parent = ModuleType(package)
+            parent.__path__ = [str(self.folder)]
+            sys.modules[package] = parent
+        importlib.invalidate_caches()
+        return importlib.import_module(f"{package}.{name}")
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _problems(data: dict) -> list[str]:
+    problems = [f"{key} is not a setting" for key in data if key not in KEYS]
+    problems += [f"{key} is missing" for key in KEYS if key not in data and key != "model"]
+    for key in ("name", "host", "model"):
+        if key in data and not _is_text(data[key]):
+            problems.append(f"{key} must be text that isn't empty")
+    if "prefix" in data and not (isinstance(data["prefix"], str) and PREFIX.fullmatch(data["prefix"])):
+        problems.append("prefix must be small letters, digits and single hyphens, such as my-show")
+    languages = data.get("languages")
+    known = isinstance(languages, list) and bool(languages) and all(item in LANGUAGES for item in languages) and len(set(languages)) == len(languages)
+    if "languages" in data and not known:
+        problems.append("languages must be en, zh or both, each once")
+    seconds = data.get("seconds")
+    if "seconds" in data and not (isinstance(seconds, list) and len(seconds) == 2 and all(type(item) is int for item in seconds) and 0 < seconds[0] < seconds[1]):
+        problems.append("seconds must be the shortest and the longest set, two rising whole numbers")
+    voices = data.get("voices")
+    if "voices" in data and not isinstance(voices, dict):
+        problems.append("voices must be a table")
+    elif "voices" in data:
+        problems += [f"voices.{key} must be text that isn't empty" for key, value in voices.items() if not _is_text(value)]
+        if known:
+            problems += [f"voices.{key} is missing" for key in languages if key not in voices]
+            problems += [f"voices.{key} is not one of the show's languages" for key in voices if key not in languages]
+    return problems
+
+
+def load(folder: Path | str) -> Show:
+    folder = Path(folder).resolve()
+    try:
+        data = tomllib.loads((folder / "show.toml").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise SettingsError(["show.toml is missing"]) from None
+    except (OSError, ValueError) as error:   # not readable, not UTF-8 or not TOML
+        raise SettingsError([f"show.toml can't be read: {error}"]) from error
+    problems = _problems(data)
+    if problems:
+        raise SettingsError(problems)
+    return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
+                seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip())
