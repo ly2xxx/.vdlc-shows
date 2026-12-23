@@ -17,3 +17,22 @@ Status: built. Files changed: vdlc_shows/__init__.py, vdlc_shows/settings.py, te
 - A voice for a language the show doesn't have is a problem, where the plan ignores it. The design says anything else is refused.
 - `conftest.py` also removes `OLLAMA_HOST` and the fixture show's own variables. Without that, a tester's own settings could change a result.
 - The missing and the unreadable `show.toml` are one test with three cases (missing, not TOML, not UTF-8), in place of a patched `PermissionError`.
+
+## Phase 2: Report, check command, and main error handling
+
+Status: built. Files changed: vdlc_shows/report.py, vdlc_shows/check.py, vdlc_shows/__main__.py, tests/test_report.py, tests/test_check.py.
+
+`Report` collects rows and prints them as a table, on the run's page too. `check --show <folder>` gives one row for each file and setting, and an error inside a show's file is a row, not a traceback.
+
+**Checks**
+
+- `python -m pytest tests/test_report.py tests/test_check.py -v`: 19 passed
+- `sdlc_stage.py verify --phase 2`: exit 0
+
+**Deviations**
+
+- `report.py` also has `warning(title, text)`, the one-line GitHub warning. Every later piece needs it, so it isn't kept inside the mail module.
+- `check` doesn't look for `duration` on the class `Show`: in the shows it is set when a `Show` is made, so the plan's test would fail both of them. The names `frame` and `stills` are checked.
+- The report's heading names the show (`Check of Test Night`), and `show.toml`'s row says what it holds.
+- With a bad `show.toml` the rows for the key and the mail settings are still there. The design leaves out only the modules.
+- A show's file that calls `sys.exit` is a row too.
