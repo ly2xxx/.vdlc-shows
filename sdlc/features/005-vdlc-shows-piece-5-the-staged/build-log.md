@@ -37,6 +37,7 @@ The reusable workflow with one job for each stage, its two actions, and a small 
 
 **Deviations**
 
+- Fixed after phase 2 was merged: the stand-in for Actions copied the whole repository for each job, with the pipeline's `.venv` in it, so phase 3's check took over three minutes. It now copies `.github` and `vdlc_shows`.
 - `prepare` has the inputs `show`, `variables` and `tools`, and `say-why` has `stage`, `key` and `problem`: the plan had to guess them. An apt step has 60 or 120 seconds, not 300, so three tries fit in the job's limit.
 - `film` and `book` wait for `voice` in every language, then each looks for its own language's voice. Languages have their full names in the jobs' names.
 - A book, the day's scripts and what each stage made are passed on by name, each with an error when a file is missing.
