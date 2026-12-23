@@ -4,6 +4,7 @@ import json
 import pytest
 
 from vdlc_shows import episode, settings, topics
+from vdlc_shows.__main__ import main
 
 MARKER = "<!-- test-night-story 2026-12-22 test:1 -->"
 SCRIPT = {"title": "The Free Printer", "logline": "A printer wants a word.", "segments": [
@@ -152,3 +153,14 @@ def test_what_can_not_be_read_is_named(made, report, tmp_path):
         report(made())
     with pytest.raises(ValueError, match="no readable nothing.json"):
         report(tmp_path / "nothing.json")
+
+
+def test_the_report_command(made, folder, tmp_path, capsys):
+    links = tmp_path / "links.json"
+    links.write_text('{"test-night-printer.mp4": "https://example.com/video"}', encoding="utf-8")
+    command = ["report", "--show", str(folder), "--made", str(made()), "--out-dir", str(tmp_path / "out"), "--links", str(links), "--skipped", "the email.", "--skipped", "the tests."]
+    assert main(command) == 0 and capsys.readouterr().out == "The Free Printer / 免费打印机\n"
+    text = (tmp_path / "out/report.md").read_text(encoding="utf-8")
+    assert "[Download](https://example.com/video)" in text and "**Skipped:** the email. the tests." in text
+    links.write_text("[]", encoding="utf-8")
+    assert main(command) == 2 and "must be an object" in capsys.readouterr().err

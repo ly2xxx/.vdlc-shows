@@ -6,6 +6,8 @@
     python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
     python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story   # voice/ and timing.json
     python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # the video, once the voice is there
+    python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # script.md, the PDF and cover.jpg
+    python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out   # what was made, for the pull request, the issue and the run's page
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
 """
 from __future__ import annotations
@@ -70,6 +72,22 @@ def _film(args: argparse.Namespace) -> int:
     return 0
 
 
+def _book(args: argparse.Namespace) -> int:
+    from . import book
+    out, pages = book.make(settings.load(args.show), args.episode)
+    print(f"{out}: {pages} pages")
+    return 0
+
+
+def _report(args: argparse.Namespace) -> int:
+    from . import episode
+    links = json.loads(args.links.read_text(encoding="utf-8")) if args.links else {}
+    if not isinstance(links, dict):
+        raise ValueError(f"{args.links} must be an object: a video's file name and its address")
+    print(episode.report(settings.load(args.show), args.made, args.out_dir, links, tuple(args.skipped)))
+    return 0
+
+
 def _mail(args: argparse.Namespace) -> int:
     from . import mail
     mail.send(settings.load(args.show), args.subject, args.body_file, args.attach)
@@ -105,8 +123,14 @@ def main(argv: list[str] | None = None) -> int:
     write.add_argument("--pick", type=Path, required=True)
     write.add_argument("--root", type=Path, required=True, help="the folder of the show's episodes")
     write.add_argument("--made", type=Path, required=True)
-    for name, run, text in (("voice", _voice, "record an episode's script"), ("film", _film, "film an episode whose voice is recorded")):
+    for name, run, text in (("voice", _voice, "record an episode's script"), ("film", _film, "film an episode whose voice is recorded"),
+                            ("book", _book, "make an episode's script book")):
         command(name, run, text).add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json")
+    report = command("report", _report, "say what was made, for a person to read")
+    report.add_argument("--made", type=Path, required=True, help="what write --made wrote")
+    report.add_argument("--out-dir", type=Path, required=True)
+    report.add_argument("--links", type=Path, help="a JSON object with the address of each video, by its file name")
+    report.add_argument("--skipped", action="append", default=[], help="something the run left out, and why")
     post = command("mail", _mail, "send an email, when the MAIL_* settings are there")
     post.add_argument("--subject", required=True)
     post.add_argument("--body-file", type=Path, required=True)

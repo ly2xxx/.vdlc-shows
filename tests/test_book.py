@@ -9,6 +9,7 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 
 from vdlc_shows import book, settings, timing
+from vdlc_shows.__main__ import main
 
 SCRIPT = {"lang": "en", "title": "The Free Printer", "logline": "A printer wants a word.", "end_card": ["Would you print?", "Yes or no"], "segments": [
     {"name": "The printer", "hook": "It is free. Run.", "card": {"type": "stat", "big": "$0", "label": "until the ink"},
@@ -281,3 +282,10 @@ def test_the_real_fonts_draw_every_word_of_both_books(show, episode, monkeypatch
     for language, says in book.words.WORDS.items():
         assert [word for word in says.values() if book.drawable(word, REAL[language]) != " ".join(word.split())] == []
     assert book.drawable("Šeško • 7", REAL["zh"]) == "Sesko · 7"
+
+
+def test_the_book_command(folder, episode, capsys):
+    made = episode()
+    assert main(["book", "--show", str(folder), "--episode", str(made)]) == 0 and capsys.readouterr().out == f"{made / 'test-night-episode-1.pdf'}: 5 pages\n"
+    (made / "facts.json").unlink()
+    assert main(["book", "--show", str(folder), "--episode", str(made)]) == 2 and "error: no readable facts.json in " in capsys.readouterr().err

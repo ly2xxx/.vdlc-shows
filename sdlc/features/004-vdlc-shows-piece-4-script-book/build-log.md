@@ -61,3 +61,20 @@ Status: built. Files changed: vdlc_shows/episode.py, tests/test_episode.py.
 - The title is the titles of the sets. `made.json` has none.
 - Text from the script is shown as it was written, with backslashes before what GitHub would read as style, as both shows do. The plan writes brackets and parentheses as codes.
 - A failed language's problems are a list, at most 12, so a long one doesn't fill the page.
+
+## Phase 4: Commands and README
+
+Status: built. Files changed: vdlc_shows/__main__.py, README.md, tests/test_book.py, tests/test_episode.py, tests/test_project.py.
+
+`book` and `report` are commands, and the README says what they make and which settings, fonts and variables they use.
+
+**Checks**
+
+- `python -m pytest tests/test_book.py tests/test_episode.py tests/test_project.py -v`: 63 passed
+- `sdlc_stage.py verify --phase 4`: exit 0
+
+**Deviations**
+
+- Both commands' tests make the real files instead of putting a stand-in in the module's place.
+- A `--links` file that isn't an object is an error.
+- Tried on real episodes of both shows, in both languages, and on 388 with odd texts in every field: each got its book and a table that holds together.
