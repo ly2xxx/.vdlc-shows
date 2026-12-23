@@ -1,3 +1,9 @@
 # What the engine uses. requirements.txt pins these and everything they bring in.
-# After a change here: uv pip compile --python-version 3.12 requirements.in -o requirements.txt
+# After a change here: uv pip compile --python-version 3.12 --no-annotate --no-header requirements.in -o requirements.txt
 markdown
+pillow
+numpy
+scipy
+soundfile
+kokoro-onnx
+misaki[zh]

@@ -8,3 +8,8 @@ model = "deepseek-v4.1-flash:cloud"
 [voices]
 en = "pip-en"
 zh = "pip-zh"
+
+[aloud]
+letters = ["EV"]
+said = {"24/7" = "24 7"}
+readings = {"点球" = "dian3 qiu2"}
