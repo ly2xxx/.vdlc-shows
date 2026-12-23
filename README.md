@@ -10,7 +10,7 @@ The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
 
 | Job | Makes | Its page says |
 | :-- | :-- | :-- |
-| 1 · Find the stories | An issue with the day's stories, the best first | The stories |
+| 1 · Find the stories | An issue with the day's stories, the best first; repeats of the last episode's news come after the new ones | The stories |
 | 2 · Write the script | The script in each language, from the first story. When none passes the checks, from the second or the third | Each try and what the checks found |
 | 3 · Record the voice | The voice, for each language on its own from here | The voice and its length |
 | 4 · Film the video | The video, to download for 30 days | Its length, size and loudness |
@@ -80,7 +80,7 @@ says what is there and what is missing. With `--episode shows/my-show/episodes/<
 python -m vdlc_shows find --show shows/my-show --out-dir out --done pull-requests.txt
 ```
 
-writes `out/topics.md`, the issue with up to eight stories. `--done` is the text of earlier pull requests: the stories marked there are left out. `--language` is all, english or chinese, and `--date` another day than today.
+writes `out/topics.md`, the issue with up to eight stories. `--done` is the text of earlier pull requests: the stories marked there are left out, and a story that tells the same news again as an episode of that day or the day before goes to the end of the list, with a note, so that the next one is made. `--language` is all, english or chinese, and `--date` another day than today.
 
 ```bash
 python -m vdlc_shows pick --show shows/my-show --body-file issue.md --comment "/pick 2 chinese focus on the price" --out topic.json
@@ -92,7 +92,7 @@ takes one story from that issue. `--pick 2` with `--language` and `--note` does 
 python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
 ```
 
-writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`. With `--issue issue.md`, the next stories on that issue have their turn when no script passes, up to the third.
+writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`. Its `"about"` is a hidden line with the episode's title, its logline and its sources' titles: in the pull request it tells the next `find` what was told. With `--issue issue.md`, the next stories on that issue have their turn when no script passes, up to the third.
 
 ```bash
 python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/<name>

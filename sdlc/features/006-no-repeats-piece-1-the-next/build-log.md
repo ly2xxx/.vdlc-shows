@@ -30,3 +30,20 @@ Deviations:
 - `_sample` is a line inside `_repeat_prompt`: an item's text is always a list of paragraphs.
 - The two warnings are full sentences. The one about the model still gives only the kind of error.
 - Known limit: when the model fails to choose the day's stories but answers this question a moment later, the list is the show's own fallback, which may hold only one story that its rules allow first. If that one is a repeat, another opens the list.
+
+## Phase 3: Find, run page, README and rehearsal
+
+Status: done. Files: `vdlc_shows/__main__.py`, `README.md`, `tests/test_topics.py`, `tests/test_rehearsal.py`, `tests/stand_in.py`, `tests/stand_in_gh.py`.
+
+`find` reads what the last episodes told, moves today's repeats behind the new stories, and says on the run's page which ones moved. The rehearsal runs the whole workflow on a day after an episode with the first story's news: it makes the second story, and leaves its own line for the next day.
+
+- `python -m pytest tests/test_topics.py tests/test_rehearsal.py -v`: 89 passed.
+- `grep -q 'repeats' README.md` and `grep -q 'about' README.md`: both succeed.
+- `ruff check .`: all checks passed.
+
+Deviations:
+
+- The earlier episode in `stand_in_gh.py` has today's date, not 2026-12-21: the rehearsal's `find` runs on the real day, and an older episode would rightly be ignored.
+- `_find` finds what moved by comparing the titles before and after, not the objects' ids.
+- `_find` imports `said` itself, as each command imports what it needs.
+- Can't be tested here: how well the real model tells a repeat from new news. The tests use a stand-in. The first real answer comes with the first run after an episode made by this version.
