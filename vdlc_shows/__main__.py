@@ -18,7 +18,7 @@ from . import settings   # what only one command needs is imported by that comma
 
 def _check(args: argparse.Namespace) -> int:
     from . import check
-    report = check.run(args.show)
+    report = check.run(args.show, args.episode)
     report.emit()
     return 1 if report.failed else 0
 
@@ -65,7 +65,8 @@ def main(argv: list[str] | None = None) -> int:
         out.set_defaults(run=run)
         return out
 
-    command("check", _check, "say what is there and what is missing in a show's folder")
+    check = command("check", _check, "say what is there and what is missing in a show's folder")
+    check.add_argument("--episode", type=Path, help="also check the script in this episode's folder")
     find = command("find", _find, "list the day's stories")
     find.add_argument("--out-dir", type=Path, required=True)
     find.add_argument("--done", type=Path, help="the text of earlier pull requests: the stories marked there are left out")

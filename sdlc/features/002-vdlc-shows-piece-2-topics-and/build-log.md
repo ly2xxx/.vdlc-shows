@@ -36,3 +36,22 @@ Status: built. Files changed: vdlc_shows/settings.py, vdlc_shows/topics.py, vdlc
 - The invented show's `arrange` gives its own order when the model gave nothing, as real shows do, and its `mark` gives only what stands in the marker, as the design says.
 - An unknown word for `--language` gives a warning and the default: a wrong setting never stops a show. `languages` are tuples, as in `Show`.
 - An issue that was edited by hand can't bring an article's text into a pick: `pick` leaves out every `text`.
+
+## Phase 3: Scripts and extended check
+
+Status: built. Files changed: vdlc_shows/scripts.py, vdlc_shows/check.py, vdlc_shows/__main__.py, tests/fixtures/show/checks.py, tests/test_scripts.py, tests/test_check.py.
+
+`scripts.check` holds a script to its facts, its shape, its length, its language and the show's own rules, and `check --episode` does the same for a script that a person changed.
+
+**Checks**
+
+- `python -m pytest tests/test_scripts.py tests/test_check.py -v`: 62 passed
+- `sdlc_stage.py verify --phase 3`: exit 0
+
+**Deviations**
+
+- The names to read are texts, as the design says (`Om`, or `斯特拉瓦 = Strava`), where the plan has objects.
+- A Chinese script must have its `names`, and one with `adapted_from` its `adaptation`, as the design says. The plan makes both optional.
+- The show's `problems` is called only when the shape is right, so that it can count on it. An error inside it is not turned into a problem for the model, which couldn't fix it.
+- The day after a section's title counts only as its year: the 21 of `(2026-12-21)` is not a fact.
+- `check.run` takes the episode's folder as a second argument, and an episode that can't be read is a row.
