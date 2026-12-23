@@ -1,10 +1,11 @@
 name: Tests
 
 # Ruff, actionlint and the engine's own tests. The tools are pinned; actionlint's hash is checked before it runs.
+# On feature branches too: the pull request that the pipeline's bot opens from one doesn't start its own checks.
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
 
 permissions:
   contents: read
@@ -20,6 +21,10 @@ jobs:
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Install ffmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: Install the packages
         run: pip install -q -r requirements.txt pytest ruff==0.17.8
       - name: Check the Python with Ruff
