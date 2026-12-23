@@ -3,6 +3,7 @@
     python -m vdlc_shows check --show shows/my-show   # what is there and what is missing
     python -m vdlc_shows find --show shows/my-show --out-dir out --done done.txt   # out/topics.md, the issue with the day's stories
     python -m vdlc_shows pick --show shows/my-show --body-file issue.md --pick 2 --out topic.json   # or --comment "/pick 2 focus on the price"
+    python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
 """
 from __future__ import annotations
@@ -49,6 +50,11 @@ def _pick(args: argparse.Namespace) -> int:
     return 0
 
 
+def _write(args: argparse.Namespace) -> int:
+    from . import write
+    return write.run(settings.load(args.show), args.pick, args.root, args.made)
+
+
 def _mail(args: argparse.Namespace) -> int:
     from . import mail
     mail.send(settings.load(args.show), args.subject, args.body_file, args.attach)
@@ -80,6 +86,10 @@ def main(argv: list[str] | None = None) -> int:
     pick.add_argument("--note", default="", help="with --pick: how to steer the jokes")
     pick.add_argument("--language", default="", help="with --pick: all, english or chinese")
     pick.add_argument("--out", type=Path, required=True)
+    write = command("write", _write, "write the picked story's script in each of its languages")
+    write.add_argument("--pick", type=Path, required=True)
+    write.add_argument("--root", type=Path, required=True, help="the folder of the show's episodes")
+    write.add_argument("--made", type=Path, required=True)
     post = command("mail", _mail, "send an email, when the MAIL_* settings are there")
     post.add_argument("--subject", required=True)
     post.add_argument("--body-file", type=Path, required=True)
