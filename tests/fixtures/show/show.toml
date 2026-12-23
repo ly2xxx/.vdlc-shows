@@ -1,0 +1,10 @@
+name = "Test Night"
+host = "Pip"
+prefix = "test-night"
+languages = ["en", "zh"]
+seconds = [120, 185]
+model = "deepseek-v4.1-flash:cloud"
+
+[voices]
+en = "pip-en"
+zh = "pip-zh"
