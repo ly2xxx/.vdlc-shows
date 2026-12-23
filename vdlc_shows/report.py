@@ -1,7 +1,8 @@
-"""Warnings, and Markdown reports, printed and added to the run's summary on GitHub."""
+"""What a command says: to the terminal, and on GitHub also to the run's summary, to the steps that follow and as warnings."""
 from __future__ import annotations
 
 import os
+import uuid
 from pathlib import Path
 
 STATUSES = ("ok", "warn", "skip", "fail")
@@ -15,6 +16,24 @@ def warning(title: str, text: object) -> None:
     """A warning on the run's page. GitHub reads it from one line of the log."""
     title = " ".join(title.split()).replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
     print(f"::warning title={title}::" + " ".join(str(text).split()).replace("%", "%25"), flush=True)
+
+
+def _append(variable: str, text: str) -> None:
+    if name := os.environ.get(variable):
+        with Path(name).open("a", encoding="utf-8") as file:
+            file.write(text)
+
+
+def say(text: str) -> None:
+    """Print Markdown, and add it to the run's summary."""
+    print(text, flush=True)
+    _append("GITHUB_STEP_SUMMARY", text + "\n")
+
+
+def output(name: str, value: object) -> None:
+    """A value for the workflow's later steps and jobs. It may have several lines."""
+    end = f"end-{uuid.uuid4().hex}"   # no text can hold it by chance or on purpose
+    _append("GITHUB_OUTPUT", f"{name}<<{end}\n{value}\n{end}\n")
 
 
 class Report:
@@ -37,8 +56,4 @@ class Report:
         return "\n".join(lines) + "\n"
 
     def emit(self) -> None:
-        text = self.markdown()
-        print(text, end="")
-        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
-            with Path(summary).open("a", encoding="utf-8") as file:
-                file.write(text)
+        say(self.markdown().rstrip("\n"))

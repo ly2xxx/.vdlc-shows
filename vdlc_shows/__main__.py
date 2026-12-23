@@ -15,10 +15,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import json
+import os
 import sys
 from pathlib import Path
 
-from . import settings, timing   # what only one command needs is imported by that command
+from . import settings, timing
+from .report import output, say   # what only one command needs is imported by that command
 
 
 def _check(args: argparse.Namespace) -> int:
@@ -28,21 +30,34 @@ def _check(args: argparse.Namespace) -> int:
     return 1 if report.failed else 0
 
 
+def _settings(args: argparse.Namespace) -> int:
+    """NAME=value lines for the workflow: the show's name and prefix, and those of the repository's variables that are the show's."""
+    show = settings.load(args.show)
+    print(f"SHOW_NAME={' '.join(show.name.split())}\nSHOW_PREFIX={show.prefix}")
+    variables = json.loads(os.environ.get("VARIABLES") or "{}")
+    for setting in ("MODEL", "LANGUAGE", "VOICE", *(f"VOICE_{language}" for language in settings.LANGUAGES)):
+        name = show.variable(setting)
+        if value := " ".join(str(variables.get(name) or "").split()):
+            print(f"{name}={value}")
+    return 0
+
+
 def _find(args: argparse.Namespace) -> int:
     from . import topics
     show = settings.load(args.show)
     earlier = args.done.read_text(encoding="utf-8") if args.done and args.done.exists() else ""
-    done, languages = topics.made(show, earlier), topics.language(show, args.language, show.languages)
+    done, languages = topics.made(show, earlier), topics.language(show, args.language or show.env("LANGUAGE"), show.languages)
     items = show.module("sources").items(done)
     stories = topics.suggest(show, items, done)
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "topics.md").write_text(topics.markdown(show, args.date, stories, languages), encoding="utf-8")
+    output("stories", len(stories))
     print(f"{len(stories)} stories from {len(items)} items -> {args.out_dir / 'topics.md'}")
     return 0
 
 
 def _pick(args: argparse.Namespace) -> int:
-    from . import topics
+    from . import episode, topics
     show = settings.load(args.show)
     if args.comment is not None:
         number, languages, note = topics.parse_pick(show, args.comment)
@@ -50,32 +65,37 @@ def _pick(args: argparse.Namespace) -> int:
         number, languages, note = args.pick, topics.language(show, args.language, ()), " ".join(args.note.split())[:500]
     picked = topics.pick(show, args.body_file.read_text(encoding="utf-8"), number, languages, note)
     args.out.write_text(json.dumps(picked, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"picked {number}: {picked['episode']}, {' and '.join(picked['languages'])}")
+    names = " and ".join(settings.LANGUAGES[language] for language in picked["languages"])
+    print(f"Making story {number}, **{episode.said(topics.title(picked['topic']))}**, in {names}" + (f", with the note “{episode.said(note)}”" if note else ""))
     return 0
 
 
 def _write(args: argparse.Namespace) -> int:
     from . import write
-    return write.run(settings.load(args.show), args.pick, args.root, args.made)
+    return write.run(settings.load(args.show), args.pick, args.root, args.made, args.issue)
 
 
 def _voice(args: argparse.Namespace) -> int:
     from . import voice
     saved = json.loads(voice.record(settings.load(args.show), args.episode).read_text(encoding="utf-8"))
-    print(f"{len(saved['lines'])} lines in the voice {saved['voice']}: {timing.clock(sum(line['speech'] for line in saved['lines']))} of speech -> {args.episode / 'voice'}")
+    say(f"The voice {saved['voice']}, {len(saved['lines'])} lines, {timing.clock(sum(line['speech'] for line in saved['lines']))} of speech")
     return 0
 
 
 def _film(args: argparse.Namespace) -> int:
     from . import film
-    print(film.make(settings.load(args.show), args.episode))
+    video = film.make(settings.load(args.show), args.episode)
+    script = json.loads((args.episode / "script.json").read_text(encoding="utf-8"))
+    timing.apply_timing(args.episode, script)
+    length = timing.LEAD + timing.length(script) + timing.WALK_OFF + timing.END_CARD
+    say(f"**{video.name}**: " + ", ".join(filter(None, (timing.clock(length), f"{video.stat().st_size / 1e6:.1f} MB", film.loudness(video)))))
     return 0
 
 
 def _book(args: argparse.Namespace) -> int:
     from . import book
     out, pages = book.make(settings.load(args.show), args.episode)
-    print(f"{out}: {pages} pages")
+    say(f"**{out.name}**: {pages} pages")
     return 0
 
 
@@ -106,6 +126,7 @@ def main(argv: list[str] | None = None) -> int:
 
     check = command("check", _check, "say what is there and what is missing in a show's folder")
     check.add_argument("--episode", type=Path, help="also check the script in this episode's folder")
+    command("settings", _settings, "the show's name, prefix and variables, for the workflow")
     find = command("find", _find, "list the day's stories")
     find.add_argument("--out-dir", type=Path, required=True)
     find.add_argument("--done", type=Path, help="the text of earlier pull requests: the stories marked there are left out")
@@ -123,6 +144,7 @@ def main(argv: list[str] | None = None) -> int:
     write.add_argument("--pick", type=Path, required=True)
     write.add_argument("--root", type=Path, required=True, help="the folder of the show's episodes")
     write.add_argument("--made", type=Path, required=True)
+    write.add_argument("--issue", type=Path, help="the issue's text: when no script passes, go on to its next stories, up to the third")
     for name, run, text in (("voice", _voice, "record an episode's script"), ("film", _film, "film an episode whose voice is recorded"),
                             ("book", _book, "make an episode's script book")):
         command(name, run, text).add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json")
@@ -140,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         return args.run(args)
     except (OSError, ValueError) as error:   # a file that is missing or damaged, or a show that isn't right
         print(f"error: {error}", file=sys.stderr)
+        output("problem", error)
         return 2
 
 

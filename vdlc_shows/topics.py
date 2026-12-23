@@ -110,6 +110,10 @@ def language(show: Show, word: str, default: tuple[str, ...]) -> tuple[str, ...]
     return default
 
 
+def title(topic: dict) -> str:
+    return _text(topic.get("title")) or "no title"
+
+
 def _below(one: dict) -> str:
     """The line of sources, for a show without its own."""
     def link(source: dict) -> str:

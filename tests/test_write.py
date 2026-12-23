@@ -35,7 +35,7 @@ def desk(folder, tmp_path, monkeypatch):
     """Runs `write` with the model's answers; gives the exit code, the prompts and what made.json says."""
     monkeypatch.setattr(write, "WAIT", 0)
 
-    def use(*answers, picked=None, **changes):
+    def use(*answers, picked=None, issue=None, **changes):
         prompts = []
 
         def chat(prompt, model):
@@ -48,7 +48,7 @@ def desk(folder, tmp_path, monkeypatch):
         (tmp_path / "topic.json").write_text(json.dumps(PICKED | changes if picked is None else picked), encoding="utf-8")
         made = tmp_path / "out/made.json"
         made.unlink(missing_ok=True)
-        code = main(["write", "--show", str(folder), "--pick", str(tmp_path / "topic.json"), "--root", str(tmp_path / "episodes"), "--made", str(made)])
+        code = main(["write", "--show", str(folder), "--pick", str(tmp_path / "topic.json"), "--root", str(tmp_path / "episodes"), "--made", str(made), *(["--issue", str(issue)] if issue else [])])
         return code, prompts, json.loads(made.read_text(encoding="utf-8")) if made.exists() else None
     return use
 
@@ -142,7 +142,9 @@ def test_too_little_news_stops_it(desk, folder, tmp_path, capsys):
     toml.write_text("min_words = 17\n" + before, encoding="utf-8")
     code, prompts, made = desk()
     said = "not enough facts: 16 words, 17 needed"
-    assert code == 1 and prompts == [] and folders(tmp_path) == [] and said in capsys.readouterr().err
+    assert code == 1 and prompts == [] and folders(tmp_path) == []
+    out, err = capsys.readouterr()
+    assert f"- {said}\n" in out and f"error: {said}\n" in err
     assert made["books"] == [] and made["failed"] == [{"language": language, "problems": [said]} for language in ("en", "zh")]
     toml.write_text("min_words = 16\n" + before, encoding="utf-8")
     assert desk(english(), languages=["en"])[0] == 0
@@ -187,3 +189,63 @@ def test_a_mistake_in_the_shows_prompt_is_not_the_models(folder, desk):
 def test_words_and_free_name(tmp_path):
     assert write.words({"sections": [{"lines": ["one two"]}, {"lines": ["three", "four"]}]}) == 4 and write.free_name(tmp_path, "a") == "a"
     assert settings.LANGUAGES == {"en": "English", "zh": "Chinese"}
+
+
+@pytest.fixture
+def issue(folder, tmp_path):
+    """The day's issue with four stories; the invented news knows the first three."""
+    def story(n):
+        return {"title": f"Story {n}", "sources": [SOURCE | {"key": f"test:{min(n, 3)}"}]}
+    path = tmp_path / "issue.md"
+    path.write_text(f'<!-- test-night-topics 2026-12-22 {json.dumps({"languages": ["en", "zh"], "topics": [story(n) for n in range(1, 5)]})} -->', encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize("first, answers, code, episode, tries", [
+    (1, [{}] * 3 + [english()], 0, "2026-12-22-story-2", 4), (1, [{}] * 6 + [english()], 0, "2026-12-22-story-3", 7), (1, [{}] * 9, 1, "2026-12-22-story-3", 9),
+    (1, [english()], 0, "2026-12-22-kettle", 1), (3, [{}] * 3, 1, "2026-12-22-kettle", 3)])
+def test_with_the_issue_the_next_stories_have_their_turn(desk, issue, capsys, first, answers, code, episode, tries):
+    """Up to the third, in the languages and with the note of the first."""
+    got, prompts, made = desk(*answers, issue=issue, number=first, languages=["en"], note="be kind")
+    assert (got, made["episode"], len(prompts)) == (code, episode, tries) and [item["language"] for item in made["books"] or made["failed"]] == ["en"]
+    out = capsys.readouterr().out
+    assert out.count("no script for this story; trying story") == (tries - 1) // 3 and all("be kind" in prompt for prompt in prompts)
+
+
+def test_the_run_reads_each_try_and_what_there_is(desk, tmp_path, monkeypatch):
+    summary, output = tmp_path / "summary.md", tmp_path / "output.txt"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    desk({}, english(), {}, {}, {})
+    said, given = summary.read_text(encoding="utf-8"), output.read_text(encoding="utf-8")
+    assert said.startswith("## Story 2: A pitch with 99 in it\n### English\n- Try 1: ") and "\n  - segments must be a list of 6 to 9 segments\n" in said
+    assert "- Try 2: passed\n- **Your legs**, about 2:0" in said and "/episodes/" not in said and said.count("- Try 3: ") == 1 and "\nproblem<<" not in given
+    folder = (tmp_path / "episodes/2026-12-22-kettle").as_posix()
+    assert "\ntest-night-2026-12-22-kettle\n" in given and json.dumps([{"language": "en", "folder": folder, "label": "English"}]) in given and f"\n{folder}\n" in given
+    desk({}, {}, {}, languages=["zh"])
+    assert "\nStory 2, Chinese: segments must be a list of 6 to 9 segments\n" in output.read_text(encoding="utf-8")
+
+
+def test_a_story_whose_news_cannot_be_read_gives_way(desk, folder, issue, capsys):
+    path = folder / "sources.py"
+    path.write_text(path.read_text(encoding="utf-8").replace("def facts(topic):\n", "def facts(topic):\n    if topic['title'] != 'Story 3':\n        raise OSError('the <b>feed</b> is down')\n"), encoding="utf-8")
+    code, prompts, made = desk(english(), issue=issue, number=1, languages=["en"])
+    out = capsys.readouterr().out
+    assert code == 0 and made["episode"] == "2026-12-22-story-3" and len(prompts) == 1 and out.count("- the &lt;b&gt;feed&lt;/b&gt; is down\n::warning title=Test Night::no script for this story; trying story ") == 2
+    assert desk(number=1, languages=["en"])[0] == 2 and desk(issue=issue, number=3, languages=["en"])[0] == 2   # a pick, and the last one: the error itself
+    assert capsys.readouterr().err.count("error: the <b>feed</b> is down\n") == 2
+
+
+def test_the_models_words_are_shown_as_they_are(desk, capsys):
+    desk(english(title="Hello\n::error::@you <!-- x -->", logline="**99**"), english(title="@you *win*"), languages=["en"])
+    out = capsys.readouterr().out
+    assert "\n::error" not in out and "<!--" not in out and "- **@\u200byou \\*win\\***, about" in out
+
+
+def test_nothing_from_the_news_or_the_model_can_shape_the_page(desk, monkeypatch, capsys):
+    monkeypatch.setattr(write.topics, "title", lambda topic: "<!-- @news")
+    answers = iter([(["a <b>problem</b>"], []), ([], ["<i>Name</i>"])])
+    monkeypatch.setattr(write.scripts, "check", lambda *given: next(answers))
+    assert desk(english(), english(), languages=["en"])[0] == 0
+    out = capsys.readouterr().out
+    assert "## Story 2: &lt;!-- @\u200bnews\n" in out and "  - a &lt;b&gt;problem&lt;/b&gt;\n" in out and "names to read: &lt;i&gt;Name&lt;/i&gt;\n" in out

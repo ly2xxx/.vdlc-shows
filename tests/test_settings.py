@@ -1,4 +1,5 @@
 """A show's settings: what show.toml may hold, the variables, and the show's own files."""
+import json
 import shutil
 import sys
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from vdlc_shows import settings
+from vdlc_shows.__main__ import main
 
 GOOD = {"name": '"Test Night"', "host": '"Pip"', "prefix": '"test-night"', "languages": '["en", "zh"]', "seconds": "[120, 185]",
         "voices": '{en = "pip-en", zh = "pip-zh"}'}
@@ -191,3 +193,16 @@ def test_book_problems(folder, value, said):
 def test_the_words_of_a_language_the_show_leaves_out_may_stay(folder):
     show = settings.load(write(folder, languages='["en"]', voices='{en = "pip-en"}', book='{zh = {intro = ["a"]}}'))
     assert show.languages == ("en",) and show.book == {"zh": {"intro": ["a"]}}
+
+
+def test_the_settings_command_gives_only_the_shows_own_variables(folder, monkeypatch, capsys):
+    assert main(["settings", "--show", str(folder)]) == 0 and capsys.readouterr().out == "SHOW_NAME=Test Night\nSHOW_PREFIX=test-night\n"
+    monkeypatch.setenv("VARIABLES", json.dumps({"TEST_NIGHT_MODEL": "other:cloud", "TEST_NIGHT_LANGUAGE": " chinese\nPATH=/tmp ", "TEST_NIGHT_VOICE": "", "TEST_NIGHT_VOICE_ZH": "zf_xiaoxiao", "ANOTHER_MODEL": "x", "PATH": "/tmp"}))
+    assert main(["settings", "--show", str(folder)]) == 0
+    assert capsys.readouterr().out.splitlines()[2:] == ["TEST_NIGHT_MODEL=other:cloud", "TEST_NIGHT_LANGUAGE=chinese PATH=/tmp", "TEST_NIGHT_VOICE_ZH=zf_xiaoxiao"]
+
+
+def test_a_commands_error_is_the_steps_problem(folder, tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
+    assert main(["settings", "--show", str(tmp_path / "nothing")]) == 2
+    assert capsys.readouterr().err == "error: show.toml is missing\n" and "\nshow.toml is missing\n" in (tmp_path / "output.txt").read_text(encoding="utf-8")
