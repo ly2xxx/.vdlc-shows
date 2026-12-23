@@ -1,0 +1,144 @@
+"""A show's settings: what show.toml may hold, the variables, and the show's own files."""
+import shutil
+import sys
+from pathlib import Path
+
+import pytest
+
+from vdlc_shows import settings
+
+GOOD = {"name": '"Test Night"', "host": '"Pip"', "prefix": '"test-night"', "languages": '["en", "zh"]', "seconds": "[120, 185]",
+        "voices": '{en = "pip-en", zh = "pip-zh"}'}
+
+
+def write(folder, **changes):
+    lines = [f"{key} = {value}" for key, value in (GOOD | changes).items() if value is not None]
+    (folder / "show.toml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return folder
+
+
+def problems(folder):
+    with pytest.raises(settings.SettingsError) as error:
+        settings.load(folder)
+    assert str(error.value) == "; ".join(error.value.problems)
+    return error.value.problems
+
+
+def test_load_valid_fixture_show(folder):
+    show = settings.load(folder)
+    assert (show.folder, show.name, show.host, show.prefix) == (folder.resolve(), "Test Night", "Pip", "test-night")
+    assert show.languages == ("en", "zh") and show.seconds == (120, 185) and show.voices == {"en": "pip-en", "zh": "pip-zh"}
+    assert show.model == "deepseek-v4.1-flash:cloud"
+
+
+def test_default_model(folder):
+    assert settings.load(write(folder)).model == settings.DEFAULT_MODEL == "deepseek-v4.1-flash:cloud"
+    assert settings.load(write(folder, model='"other:cloud"')).model == "other:cloud"
+
+
+def test_the_folder_may_be_relative(folder, monkeypatch):
+    monkeypatch.chdir(folder.parent)
+    assert settings.load("show").folder == folder.resolve()
+
+
+def refuses(folder, said, *values, key=None):
+    """Each of these values is one problem, which starts with `said`."""
+    for value in values:
+        found = problems(write(folder, **{key or said.split()[0]: value}))
+        assert len(found) == 1 and found[0].startswith(said), (value, found)
+
+
+def test_missing_required_key(folder):
+    for key in GOOD:
+        assert problems(write(folder, **{key: None})) == [f"{key} is missing"]
+
+
+def test_unknown_key(folder):
+    assert problems(write(folder, extra="1")) == ["extra is not a setting"]
+
+
+def test_empty_text_fields(folder):
+    refuses(folder, "name must be text", '""', '" "', "3")
+    refuses(folder, "host must be text", '""', '"\\n"', "[]")
+    refuses(folder, "model must be text", '""', '" "', "true")
+    refuses(folder, "voices.zh must be text", '{en = "pip-en", zh = ""}', '{en = "pip-en", zh = 1}', key="voices")
+
+
+def test_prefix_validation(folder):
+    refuses(folder, "prefix must be", '"Test"', '"test night"', '"test--night"', '"-test"', '"test-"', '"1test"', '"test-night\\n"', '""', "1")
+    for good in ("test", "test-night", "test2-9"):
+        assert settings.load(write(folder, prefix=f'"{good}"')).prefix == good
+
+
+def test_languages_validation_and_acceptance(folder):
+    refuses(folder, "languages must be", "[]", '["en", "en"]', '["fr"]', '["en", "fr"]', '"en"', '[["en"]]', "1")
+    voices = {"en": 'en = "a"', "zh": 'zh = "b"'}
+    for good in (("en",), ("zh",), ("en", "zh"), ("zh", "en")):
+        listed, table = ", ".join(f'"{item}"' for item in good), ", ".join(voices[item] for item in good)
+        assert settings.load(write(folder, languages=f"[{listed}]", voices=f"{{{table}}}")).languages == good
+
+
+def test_seconds_validation(folder):
+    refuses(folder, "seconds must be", "[185, 120]", "[120, 120]", "[0, 120]", "[-1, 120]", "[120]", "[1, 2, 3]", "[120, 185.5]", "[true, 185]", '["1", "2"]', "180")
+
+
+def test_missing_voice(folder):
+    assert problems(write(folder, voices='{en = "pip-en"}')) == ["voices.zh is missing"]
+    assert problems(write(folder, voices='"pip-en"')) == ["voices must be a table"]
+    assert problems(write(folder, languages='["en"]')) == ["voices.zh is not one of the show's languages"]
+
+
+def test_multiple_problems(folder):
+    assert len(problems(write(folder, name=None, prefix='"NO"', seconds="[3, 2]", colour="1"))) == 4
+
+
+@pytest.mark.parametrize("content", [None, b"name = ", b"name = '\xff'"])
+def test_missing_and_unreadable_show_toml(folder, content):
+    (folder / "show.toml").unlink()
+    if content is not None:
+        (folder / "show.toml").write_bytes(content)
+    found = problems(folder)
+    assert len(found) == 1 and found[0].startswith("show.toml is missing" if content is None else "show.toml can't be read: ")
+
+
+def test_env_and_text_model(folder, monkeypatch):
+    show = settings.load(folder)
+    assert show.env("MODEL") == "" and show.env("MODEL", "x") == "x" and show.text_model == show.model
+    monkeypatch.setenv("TEST_NIGHT_MODEL", " other:cloud\n")
+    assert show.env("MODEL") == show.text_model == "other:cloud"
+    monkeypatch.setenv("TEST_NIGHT_MODEL", " ")
+    assert show.text_model == show.model
+
+
+def test_voice(folder, monkeypatch):
+    show = settings.load(folder)
+    assert (show.voice("en"), show.voice("zh")) == ("pip-en", "pip-zh")
+    monkeypatch.setenv("TEST_NIGHT_VOICE", "bm_daniel")
+    monkeypatch.setenv("TEST_NIGHT_VOICE_ZH", "zf_xiaoxiao")
+    assert (show.voice("en"), show.voice("zh")) == ("bm_daniel", "zf_xiaoxiao")
+
+
+def test_module_imports_with_relative_import(folder):
+    path, show = list(sys.path), settings.load(folder)
+    stage = show.module("stage")
+    assert stage.host_sheet() == stage.look.MARKER == "test-night-look" and callable(stage.Show) and show.module("stage") is stage
+    assert sys.path == path and "stage" not in sys.modules and "look" not in sys.modules
+
+
+def test_module_not_shared_between_folders(folder, tmp_path):
+    other = Path(shutil.copytree(folder, tmp_path / "other"))
+    (other / "look.py").write_text("MARKER = 1\n", encoding="utf-8")
+    first, second = settings.load(folder).module("stage"), settings.load(other).module("stage")
+    assert first is not second and (first.host_sheet(), second.host_sheet()) == ("test-night-look", 1)
+
+
+def test_missing_module(folder):
+    (folder / "checks.py").unlink()
+    with pytest.raises(settings.SettingsError, match="checks.py is missing"):
+        settings.load(folder).module("checks")
+
+
+def test_module_import_error_propagates(folder):
+    (folder / "sources.py").write_text('raise RuntimeError("boom")\n', encoding="utf-8")
+    with pytest.raises(RuntimeError, match="boom"):
+        settings.load(folder).module("sources")
