@@ -52,3 +52,20 @@ Status: built. Files changed: vdlc_shows/llm.py, tests/test_llm.py, requirements
 
 - The workflow installs with one `pip install -q`, without upgrading pip first: everything it installs is pinned but pytest.
 - `test_project.py` also checks that the engine names neither of the two real shows, their hosts, nor the invented one.
+
+## Phase 4: Mail sending and mail command
+
+Status: built. Files changed: vdlc_shows/mail.py, vdlc_shows/__main__.py, tests/test_mail.py.
+
+`mail --show <folder>` sends a Markdown file as an email with its files attached. Without the settings it says so, and with wrong ones it prints one warning; the run goes on in both cases.
+
+**Checks**
+
+- `python -m pytest tests/test_mail.py -v`: 13 passed
+- `sdlc_stage.py verify --phase 4`: exit 0
+
+**Deviations**
+
+- The code is the shows' own, moved, not the plan's new version. So the inside of `<details>` is formatted by the `markdown` library, a file has its real type (a video opens as a video), and the note about a file that is too large keeps its words, which point to the run's artifacts.
+- Every failure has the warning title `<name> mail`, as the design says, where the plan has `SMTP mail` and `MAIL_PORT mail`.
+- A missing file is left out without a note, as the design says. The plan names it in the email.
