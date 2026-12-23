@@ -7,3 +7,4 @@ scipy
 soundfile
 kokoro-onnx
 misaki[zh]
+reportlab
