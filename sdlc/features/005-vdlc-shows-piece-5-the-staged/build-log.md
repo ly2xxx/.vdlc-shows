@@ -45,3 +45,19 @@ The reusable workflow with one job for each stage, its two actions, and a small 
 - Files are added by name with `find`, all but WAV and MP4, for the reason in the design's facts.
 - `MAIL_PORT` isn't a secret of the workflow: the design doesn't name it, neither show sets it, and the engine's default is used.
 - Tried on GitHub before the plan was written, with an invented show and stand-ins for the model, the issue and the push: one run where all goes well, and one where the Chinese video and book fail and the rest goes on.
+
+## Phase 3: The rehearsal
+
+Status: built. Files changed: tests/stand_in.py, tests/stand_in_gh.py, tests/test_rehearsal.py.
+
+Ten whole runs of the workflow, side by side, with its real scripts, `git` and `jq`, and stand-ins for GitHub, the model, the voice, `ffmpeg` and the mail server: a day, a pick, and each stage failing.
+
+**Checks**
+
+- `python -m pytest tests/test_rehearsal.py -v`: 17 passed
+- `sdlc_stage.py verify --phase 3`: exit 0
+
+**Deviations**
+
+- What runs a job is in `tests/actions.py`, which phase 2's tests need too; `stand_in.py` is the engine with stand-ins for what it calls. The plan puts the first into `stand_in.py`.
+- The rehearsal also covers a day without a story, a video that runs out of time, stories that were made already, a script that no try gets right, a wrong request, which secret reaches which step, and text that tries to run a command.
