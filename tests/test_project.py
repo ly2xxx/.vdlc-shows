@@ -13,7 +13,7 @@ def test_the_checks_run_read_only_on_every_pull_request_and_feature_branch():
     text = read(".github/workflows/tests.yml")
     assert "on:\n  pull_request:\n  push:\n    branches: [main, \"feature/**\"]\n\npermissions:\n  contents: read\n" in text
     assert text.count("permissions:") == 1 and "secrets" not in text and "${{" not in text
-    assert all(command in text for command in ("python -m ruff check .", "./actionlint -shellcheck= -pyflakes=", "python -m pytest -q", "apt-get install -y -qq ffmpeg", "pip install -q -r requirements.txt pytest ruff==0.17.8"))
+    assert all(command in text for command in ("python -m ruff check .", "./actionlint -shellcheck= -pyflakes=", "python -m pytest -q", "timeout -k 5 60 apt-get update -qq && sudo timeout -k 5 90 apt-get install -y -qq ffmpeg", "pip install -q -r requirements.txt pytest ruff==0.17.8"))
 
 
 def test_what_the_checks_download_is_pinned():

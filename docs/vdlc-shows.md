@@ -49,6 +49,16 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - `write.py`: `run(show, pick, root, made)`. An episode's folder is `<episode>` in the show's main language and `<episode>-zh` for the Chinese set beside it, with `facts.json`, `script.json` (`"lang"`, and `"adapted_from"` for an adapted set) and `check.json`. `made.json`: `{"episode", "day", "number", "marker", "books": [{"language", "folder"}], "failed": [{"language", "problems"}]}`; `folder` starts with what `--root` says.
 - Tests: `test_scripts.py` has `valid(language)`, a script that passes, and its `FACTS`.
 
+**Piece 3** (`003-vdlc-shows-piece-3-voice-sound`):
+
+- `settings.Show.aloud`: the `[aloud]` table of `show.toml`, `{}` without it. `aloud.py`: `speakable(text, words)`, `mandarin(tokenizer, words)`, `sentences`, `pause`, `speed`, `figures`, `pinyin`.
+- `timing.py` also has `LEAD`, `WALK_OFF`, `END_CARD`, `FPS`, `tokens(text)` and `apply_timing(folder, script) -> bool`, which gives each line its recorded `speech`, `voice_file` and `parts`. Use it for a book's times.
+- `sfx.py`: `RATE`, `cue(beat, seconds)`. `voice.py`: `record(show, folder, speak=None) -> path of timing.json`, `models()`. `film.py`: `make(show, folder) -> path` of `<prefix>-<episode>.mp4`.
+- `timing.json`: `{"voice", "lines": [{"speech", "voice_file", "parts": [{"words", "start", "end"}]}]}`, one entry for each line of the script, in order.
+- A stage's `Show(script)` gets the timed script, takes its times from `vdlc_shows.timing`, has `duration`, and gives RGB Pillow frames of one even size; the engine sets its `mouth`.
+- The model's files are in `VDLC_SHOWS_MODELS` or `~/.cache/vdlc-shows/kokoro`. Filming needs `ffmpeg`.
+- Tests: `test_voice.py` has `SET`, a short script, and `Speaker`, a stand-in for the model. `Test Night`'s stage draws real small frames.
+
 ## Piece 1: The base
 
 Built. What there is stands under Done; every rule is in its [spec](../sdlc/features/001-vdlc-shows-piece-1-the-base/spec.md) and its tests, and what was built differently in its [build log](../sdlc/features/001-vdlc-shows-piece-1-the-base/build-log.md).
@@ -59,24 +69,7 @@ Built. What there is stands under Done; every rule is in its [spec](../sdlc/feat
 
 ## Piece 3: Voice, sound and video
 
-Two commands: `voice --show S --episode E` records the script in the episode folder E, and `film --show S --episode E` makes its video. The code is the two shows' own, put together.
-
-- **`show.toml`** may have a table `[aloud]`, words the voice gets wrong, with any of: `letters` (list: read one by one, A as `eigh`, also before a plural s), `said` (table: read as something else), `capitals` (list: when it is there, even empty, every other word in capitals is a shout and read in small letters), `readings` (table: Chinese word to pinyin with tones, one syllable for each character). `settings.Show.aloud` is that table as a dict, `{}` without it. Anything else in it is a settings problem that names `aloud`.
-- **`timing.py`** gets `LEAD = 1.4`, `WALK_OFF = 1.6`, `END_CARD = 3.0` (seconds), `FPS = 24`; `tokens(text) -> list` (what a caption lights up: words, or in Chinese each character with its punctuation and each run of Latin letters or digits); `apply_timing(folder, script) -> bool` (puts `speech`, `voice_file` and `parts` of the folder's `timing.json` into the script's lines; `False` without that file, `ValueError` when the number of lines differs).
-- **`aloud.py`**, what is read for a written line. The captions keep the script's words. `sentences(text)`, `pause(sentence)`, `speed(line)`; `speakable(text, words)` for English, where `words` is `Show.aloud`: `$80` is `80 dollars`, `2–1` and `2-1` are `2 to 1` but `4-4-2` stays, another dash is a breath; `figures(text)`, `pinyin(text, readings)` and `mandarin(tokenizer, words) -> function from text to sounds` for Chinese.
-- **`sfx.py`**: `RATE = 24000`, `cue(beat, seconds) -> array or None`, `applause`, `cheer`, `room_tone(samples)` and the others. Every word of `timing.BEATS` has a sound, the same each time. Only NumPy and SciPy, no samples.
-- **`voice.py`**: `record(show, folder, speak=None) -> path of timing.json`. `speak(sentence, pace) -> (samples, rate)` gets the written sentence; without one it is Kokoro with `show.voice(language)`. Writes `voice/<segment>-<line>.wav` (`01-01.wav`) and then `timing.json`: `{"voice", "lines": [{"speech", "voice_file": "voice/01-01.wav", "parts": [{"words", "start", "end"}]}]}`, seconds with 3 decimals, `words` counted with `timing.tokens`. An earlier recording is deleted first. A line may have `"say"`, read instead of `"text"`, with the same number of sentences. `models()` gives the folder of the model's files, `VDLC_SHOWS_MODELS` or `~/.cache/vdlc-shows/kokoro`; a file with a wrong SHA-256 is fetched again, and a wrong download is deleted and is an `OSError`.
-- **`film.py`**: `mix(folder, script) -> (sound, mouth)`, `mouth` one bool a frame; `render(stage, sound, frames, out)`; `make(show, folder) -> path` of `<prefix>-<episode>.mp4`. It builds `stage.Show(script)` with the timed script, refuses one whose `duration` is not that of the sound, sets its `mouth`, and writes H.264 (crf 22) and AAC through `ffmpeg`, the size taken from the first frame. A failure leaves an earlier video as it was and no half one. Loudness about -15 LUFS, never over 0.7.
-- A `ValueError` or `OSError` ends either command with 2 and one line, as `main` does already.
-
-**Files**, in four phases. A phase changes only these; `vdlc_shows/check.py`, `report.py`, `mail.py`, `topics.py`, `scripts.py` and `write.py` don't change.
-
-1. Words read aloud: `vdlc_shows/aloud.py`, `vdlc_shows/settings.py`, `vdlc_shows/timing.py`, `requirements.in`, `requirements.txt`, `tests/fixtures/show/show.toml` (gets an `[aloud]`), `tests/test_aloud.py`, `tests/test_settings.py`, `tests/test_timing.py`.
-2. The room's sounds: `vdlc_shows/sfx.py`, `tests/test_sfx.py`.
-3. The recording: `vdlc_shows/voice.py`, `vdlc_shows/__main__.py`, `tests/conftest.py` (removes `VDLC_SHOWS_MODELS`), `tests/test_voice.py`.
-4. The film: `vdlc_shows/film.py`, `vdlc_shows/__main__.py`, `tests/fixtures/show/stage.py` (a real small `Show`: Pillow frames of 64x36 that show the mouth), `tests/test_film.py`, `README.md`, `tests/test_project.py`.
-
-**Tests**: a made-up speaker in place of the model, and a small script in place of `ffmpeg`, which the pipeline's machine may not have. One test films with the real one and is skipped without it; `tests.yml` installs it.
+Built. What there is stands under Done; every rule is in its [spec](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/spec.md) and its tests, and what was built differently in its [build log](../sdlc/features/003-vdlc-shows-piece-3-voice-sound/build-log.md).
 
 ## Piece 4: Script book and report
 
@@ -84,4 +77,4 @@ Two commands: `voice --show S --episode E` records the script in the episode fol
 
 ## Piece 5: The staged workflow
 
-`.github/workflows/vdlc-github-show.yml` (`workflow_call`), one job for each stage: `1 · Find the stories`, `2 · Write the script`, `3 · Record the voice`, `4 · Film the video`, `5 · Make the script book` (3 to 5 once for each language, side by side), `6 · Open the pull request`, and `Report what went wrong` after a failure. The hours, the comment trigger, the label and the permission to pick stay in the show's own workflow, from `templates/show.yml`. The jobs hand files on as artifacts kept for 1 day; videos and books are kept for 30. Exact names are added before the piece starts.
+`.github/workflows/vdlc-github-show.yml` (`workflow_call`), one job for each stage: `1 · Find the stories`, `2 · Write the script`, `3 · Record the voice`, `4 · Film the video`, `5 · Make the script book` (3 to 5 once for each language, side by side), `6 · Open the pull request`, and `Report what went wrong` after a failure. The hours, the comment trigger, the label and the permission to pick stay in the show's own workflow, from `templates/show.yml`. The jobs hand files on as artifacts kept for 1 day; videos and books are kept for 30. Installing system packages (`ffmpeg`, the fonts) gets a time limit of a few minutes and a second try: in piece 3 a download server hung and held up a check. Exact names are added before the piece starts.
