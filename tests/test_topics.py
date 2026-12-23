@@ -222,3 +222,25 @@ def test_pick_from_a_reply_and_from_the_form_say_the_same(issue):
 @pytest.mark.parametrize("args", [("--pick", "0"), ("--pick", "9"), ("--comment", "/pick 9"), ("--comment", "hello")])
 def test_a_wrong_pick_is_an_error_not_a_traceback(issue, args, capsys):
     assert issue(*args)[0] == 2 and capsys.readouterr().err.startswith("error: ")
+
+
+def test_find_counts_the_stories_and_takes_the_shows_language(folder, silent, tmp_path, monkeypatch):
+    def find(*more):
+        output.write_text("", encoding="utf-8")
+        assert main(["find", "--show", str(folder), "--out-dir", str(tmp_path), "--done", str(done), *more]) == 0
+        return output.read_text(encoding="utf-8").splitlines()[1], topics.read_topics(settings.load(folder), (tmp_path / "topics.md").read_text(encoding="utf-8"))[1]
+    done, output = tmp_path / "done.txt", tmp_path / "output.txt"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("TEST_NIGHT_LANGUAGE", "chinese")
+    done.write_text("", encoding="utf-8")
+    assert find("--language=") == ("3", ("zh",)) and find("--language=english") == ("3", ("en",))
+    done.write_text("<!-- test-night-story 2026-12-21 test:1 test:2 test:3 -->", encoding="utf-8")
+    assert find() == ("0", ("zh",))
+
+
+def test_pick_says_what_is_being_made(issue, capsys):
+    capsys.readouterr()
+    issue("--comment", "/pick 2 focus on @someone's <b>legs</b>")
+    assert capsys.readouterr().out == "Making story 2, **A Chair Goes on Holiday**, in English and Chinese, with the note “focus on @\u200bsomeone's &lt;b&gt;legs&lt;/b&gt;”\n"
+    issue("--pick", "1", "--language", "english")
+    assert capsys.readouterr().out == "Making story 1, **The Lift Wants a Word**, in English\n"

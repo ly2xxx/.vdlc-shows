@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -91,6 +92,13 @@ def render(stage, sound: np.ndarray, frames: int, out: Path) -> None:
             half.replace(out)
         finally:
             half.unlink(missing_ok=True)
+
+
+def loudness(video: Path) -> str:
+    """How loud the whole video is, such as "-15.2 LUFS", or nothing when ffmpeg can't tell."""
+    said = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(video), "-vn", "-af", "ebur128", "-f", "null", "-"], capture_output=True, text=True, errors="replace").stderr
+    found = re.findall(r"^\s+I:\s+(-?[\d.]+ LUFS)", said, re.M)
+    return found[-1] if found else ""
 
 
 def make(show: settings.Show, folder: Path) -> Path:

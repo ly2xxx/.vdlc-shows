@@ -286,6 +286,6 @@ def test_the_real_fonts_draw_every_word_of_both_books(show, episode, monkeypatch
 
 def test_the_book_command(folder, episode, capsys):
     made = episode()
-    assert main(["book", "--show", str(folder), "--episode", str(made)]) == 0 and capsys.readouterr().out == f"{made / 'test-night-episode-1.pdf'}: 5 pages\n"
+    assert main(["book", "--show", str(folder), "--episode", str(made)]) == 0 and capsys.readouterr().out == "**test-night-episode-1.pdf**: 5 pages\n"
     (made / "facts.json").unlink()
     assert main(["book", "--show", str(folder), "--episode", str(made)]) == 2 and "error: no readable facts.json in " in capsys.readouterr().err

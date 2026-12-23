@@ -9,10 +9,12 @@ import time
 from pathlib import Path
 
 from . import llm, scripts, timing, topics
-from .report import warning
+from .episode import said
+from .report import output, say, warning
 from .settings import LANGUAGES, Show
 
 TRIES = 3
+STORIES = 3   # how far down the day's list to go for a story that works
 WAIT = 20   # seconds before asking again when the model's service fails, longer each time
 RULE = "Every number, name and claim in the script comes from the sections below."
 
@@ -67,7 +69,7 @@ def ask(show: Show, facts: dict, language: str, source: dict | None = None, adap
             continue
         script = {"lang": language} | ({"adapted_from": adapted_from} if source else {}) | scripts.tidy(answer, cards)
         problems, names = scripts.check(show, script, facts, language)
-        print(f"try {tries}: {len(problems)} problem(s)" + "".join(f"\n- {problem}" for problem in problems))
+        say(f"- Try {tries}: " + (f"{len(problems)} problem(s)" if problems else "passed") + "".join(f"\n  - {said(problem)}" for problem in problems))
         if not problems:
             return script, {"problems": [], "names": names, "seconds": round(timing.length(script), 1), "tries": tries}
     return None, {"problems": problems, "tries": TRIES}
@@ -85,18 +87,41 @@ def _marker(show: Show, topic: dict, facts: dict, day: str) -> str:
     return f"<!-- {show.prefix}-story {says} -->" if says and not re.search(r"[<>\r\n]", says) else ""
 
 
-def run(show: Show, pick: Path, root: Path, made: Path) -> int:
-    """Write the picked story's episode in each of its languages. `made` says what there is; without a passing script the answer is 1."""
-    picked = _picked(pick)
+def run(show: Show, pick: Path, root: Path, made: Path, issue: Path | None = None) -> int:
+    """Write the picked story's episode in each of its languages. `made` says what there is; without a passing script the answer is 1.
+    With the issue's text, the next stories on it have their turn when none passes or a story's news can't be read, up to story 3."""
+    turns = [_picked(pick)]
+    if issue:
+        body, first = issue.read_text(encoding="utf-8"), turns[0]
+        last = min(STORIES, len(topics.read_topics(show, body)[2]))
+        turns += [topics.pick(show, body, number, tuple(first["languages"]), str(first.get("note") or "")) for number in range((first.get("number") or 1) + 1, last + 1)]
+    for turn, picked in enumerate(turns, 1):
+        try:
+            code = _story(show, picked, root, made)
+        except (OSError, ValueError) as error:
+            if turn == len(turns):
+                raise
+            say(f"- {said(error)}")
+            code = 1
+        if not code:
+            return 0
+        if turn < len(turns):
+            warning(show.name, f"no script for this story; trying story {turns[turn]['number']}")
+    return 1
+
+
+def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
+    say(f"## Story {picked.get('number') or 1}: {said(topics.title(picked['topic']))}")
     languages = [code for code in show.languages if code in picked["languages"]] or list(show.languages)
     facts = collect(show, picked["topic"], str(picked.get("note") or ""))
     name, books, failed, source = free_name(root, picked["episode"]), [], [], None
     if words(facts) < show.min_words:
         problem = f"not enough facts: {words(facts)} words, {show.min_words} needed"
         print(f"error: {problem}", file=sys.stderr)
+        say(f"- {problem}")
         failed, languages = [{"language": language, "problems": [problem]} for language in languages], []
     for language in languages:
-        print(f"== {LANGUAGES[language]}")
+        say(f"### {LANGUAGES[language]}")
         script, report = ask(show, facts, language, source, name)
         if script is None:
             failed.append({"language": language, "problems": report["problems"]})
@@ -108,11 +133,17 @@ def run(show: Show, pick: Path, root: Path, made: Path) -> int:
         for file, content in (("facts", facts), ("script", script), ("check", report)):
             _save(folder / f"{file}.json", content)
         books.append({"language": language, "folder": folder.as_posix()})
-        print(f"{folder}: {script['title']!r}, about {timing.clock(report['seconds'])}; names to read: {', '.join(report['names']) or 'none'}")
+        say(f"- **{said(script['title'])}**, about {timing.clock(report['seconds'])}; names to read: {said(', '.join(report['names'])) or 'none'}")
+        print(f"  in {folder}")
 
     marker = _marker(show, picked["topic"], facts, picked["day"])
     if books and not marker:
         warning(show.name, "this story can't be marked as made, so it could be suggested again")
     made.parent.mkdir(parents=True, exist_ok=True)
     _save(made, {"episode": name, "day": picked["day"], "number": picked.get("number"), "marker": marker, "books": books, "failed": failed})
+    output("name", f"{show.prefix}-{name}")
+    output("books", json.dumps([book | {"label": LANGUAGES[book["language"]]} for book in books]))
+    output("folders", "\n".join(book["folder"] for book in books))
+    if not books:
+        output("problem", "\n".join(f"Story {picked.get('number') or 1}, {LANGUAGES[item['language']]}: {problem}" for item in failed for problem in item["problems"][:12]))
     return 0 if books else 1
