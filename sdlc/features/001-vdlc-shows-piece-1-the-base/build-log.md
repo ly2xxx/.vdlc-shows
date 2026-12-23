@@ -69,3 +69,7 @@ Status: built. Files changed: vdlc_shows/mail.py, vdlc_shows/__main__.py, tests/
 - The code is the shows' own, moved, not the plan's new version. So the inside of `<details>` is formatted by the `markdown` library, a file has its real type (a video opens as a video), and the note about a file that is too large keeps its words, which point to the run's artifacts.
 - Every failure has the warning title `<name> mail`, as the design says, where the plan has `SMTP mail` and `MAIL_PORT mail`.
 - A missing file is left out without a note, as the design says. The plan names it in the email.
+
+### Fix after the review
+
+The review of the first build found that a mail warning repeated the error's own words, which can hold a setting: the port, the server or a refused address. The design says no secret is ever printed. The warning now gives only the kind of error and the server's code, such as `SMTPAuthenticationError 535`. `test_mail_secrets_not_printed` failed in all five cases before the change and passes now. Files changed: vdlc_shows/mail.py, tests/test_mail.py.

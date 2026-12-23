@@ -58,6 +58,18 @@ def test_mail_failure_warns_and_carries_on(post, capsys, settings, error):
     assert code == 0 and warning.startswith("::warning title=Test Night mail::not sent") and warning.count("\n") == 1 and "pass word" not in warning
 
 
+@pytest.mark.parametrize("settings, error, said", [
+    ({"MAIL_PORT": "port-word"}, None, "ValueError"), ({"MAIL_TO": "users@example.com\nBcc: d@example.com"}, None, "ValueError"),
+    ({}, smtplib.SMTPRecipientsRefused({"users@example.com": (550, b"no such user")}), "SMTPRecipientsRefused"),
+    ({}, smtplib.SMTPAuthenticationError(535, b"pip@example.com is not accepted"), "SMTPAuthenticationError 535"),
+    ({"MAIL_SERVER": "mail.example.com"}, OSError("mail.example.com is not there"), "OSError")])
+def test_mail_secrets_not_printed(post, capsys, settings, error, said):
+    """An error's own words can repeat a setting, so the warning gives only its kind and the server's code."""
+    code, _ = post(GOOD | settings, error=error)
+    out, err = capsys.readouterr()
+    assert code == 0 and err == "" and out == f"::warning title=Test Night mail::not sent ({said}). Check the MAIL_* secrets.\n"
+
+
 def test_mail_sends_text_and_html(post, tmp_path):
     (tmp_path / "legs.pdf").write_bytes(b"book")
     (tmp_path / "legs.mp4").write_bytes(b"film")
