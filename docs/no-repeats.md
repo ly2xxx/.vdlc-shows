@@ -34,7 +34,13 @@ Read from the code on 2026-12-23. Use these exactly.
 
 ## Done
 
-Nothing yet.
+**Piece 1** (`006-no-repeats-piece-1-the-next`):
+
+- `topics.py`: `about(show, day, topic, script)` writes the hidden line `<!-- <prefix>-about <day> {"title", "logline", "news"} -->`; `recent(show, text, day)` reads back those of the day and the day before; `repeats_last(show, stories, items, made, episodes)` asks the model with the prompt `REPEATS` and puts repeats last, each with `"repeats"`, the episode's title. `_data` writes JSON for any hidden comment.
+- `made.json` has `"about"`. `pr.md` and `report.md` end with it.
+- `find` says on the run's page which stories moved. The issue says under a repeat why it waits.
+- A show's `arrange` is called a second time, without the repeats, on a day that has some.
+- Episodes made by an older engine have no such line, so nothing is compared with them.
 
 ## Piece 1: The next story when the news repeats
 
