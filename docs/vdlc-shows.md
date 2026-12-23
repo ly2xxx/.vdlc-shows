@@ -66,6 +66,15 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - Commands: `book --show --episode`, `report --show --made --out-dir [--links JSON] [--skipped TEXT]...`; the JSON is `{"<video's file name>": "<address>"}`.
 - Tests: `conftest.py` has `fonts`, which puts ReportLab's own fonts in the books. A stage's `stills()` gives one picture for each segment.
 
+**Piece 5** (`005-vdlc-shows-piece-5-the-staged`):
+
+- `.github/workflows/vdlc-github-show.yml`: the daily run, called by a show's own workflow. Inputs `show`, `language`, `issue`, `pick`, `note`; secrets `OLLAMA_API_KEY` and, optional, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_TO`, `MAIL_SERVER`; jobs `find`, `write`, `voice`, `film`, `book`, `publish`, `report`. The README has what each makes.
+- `.github/actions/prepare` (inputs `show`, `variables`, `tools`) and `.github/actions/say-why` (`stage`, `key`, `problem`), at the workflow's own commit.
+- `templates/show.yml`: what a show copies to `.github/workflows/`, with its name, folder, hour, label and the engine's full commit.
+- `report.py`: `say(text)`, `output(name, value)`. `film.loudness(video)`, `topics.title(topic)`, `Show.variable(setting)`. Commands: `settings --show`, and `write --issue FILE`, which goes on to stories 2 and 3.
+- A show's variables on GitHub: `<PREFIX>_LANGUAGE`, `_MODEL`, `_VOICE`, `_VOICE_EN`, `_VOICE_ZH`.
+- Tests: `actions.py` runs a workflow as it is written, with real scripts; `test_rehearsal.py` has ten whole runs. `STAND_IN_FAILS` says what fails in one.
+
 ## Piece 1: The base
 
 Built: see Done, the [spec](../sdlc/features/001-vdlc-shows-piece-1-the-base/spec.md) and the [build log](../sdlc/features/001-vdlc-shows-piece-1-the-base/build-log.md).
@@ -84,18 +93,4 @@ Built: see Done, the [spec](../sdlc/features/004-vdlc-shows-piece-4-script-book/
 
 ## Piece 5: The staged workflow
 
-**`.github/workflows/vdlc-github-show.yml`** (`workflow_call`). Inputs, all strings: `show` (the folder, required), `language`, `issue`, `pick` ("1"), `note`. Secrets: `OLLAMA_API_KEY`, optional `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_TO`, `MAIL_SERVER`. Jobs:
-
-- `find`, `1 · Find the stories`: not for a comment or a given issue. Lists what was made (own pull requests, and the bot's comments with the marker), finds, opens the issue `<name> topics <day>` labelled `<prefix>-topics` for the owner, closes older ones, emails. Outputs `issue`, `stories`.
-- `write`, `2 · Write the script`: after `find` with stories, or alone for a pick (comment, or `issue` and `pick`). Says on the issue what is being made. The day's episode uses `--issue`; a pick stays with its story. Outputs `name`, `books`.
-- `voice`, `film`, `book`: `3 · Record the voice`, `4 · Film the video`, `5 · Make the script book`, each with ` (<language>)`: a matrix over `books`, `fail-fast: false`. `film` and `book` need `voice`, side by side; the book is made without it too.
-- `publish`, `6 · Open the pull request`: whenever there is a script. Branch `<prefix>/<episode>-<run>.<attempt>`, all but WAV and MP4 files, report on the page and the issue, email with the books first. A refused pull request gives the compare link.
-- `report`, `Report what went wrong`: when a job failed or ran out of time. Each failed stage and its reason, on the page and the issue.
-
-Work passes as artifacts `work-…` (1 day, `overwrite`); `<prefix>-<episode>-video-<en or zh>` and `-book-…` stay 30 days. Every job checks out the engine at `job.workflow_sha` into `.vdlc-engine` and uses two composite actions: `prepare` (Python, packages, on request `ffmpeg` and fonts with a time limit and three tries, the show's settings into `GITHUB_ENV`) and `say-why` (the reason, for the page and `report`). Only `publish` may write contents.
-
-**Engine**: `report.say(text)` prints and adds to `GITHUB_STEP_SUMMARY`; `report.output(name, value)` writes `GITHUB_OUTPUT`, several lines too. `write`, `voice`, `film` and `book` say what they made; `find` gives `stories`; `write` gives `name`, `books`, `folders`; an error gives `problem`. `write --issue FILE` goes on to stories 2 and 3 when no script passes or a story's news can't be read. The model's words are shown through `episode.said`. `film.loudness(video)`. `settings --show` prints `SHOW_NAME`, `SHOW_PREFIX` and the show's own variables out of the JSON in `VARIABLES`; `<PREFIX>_LANGUAGE` is the day's language.
-
-**`templates/show.yml`**: what a show copies. Hour, form, comment trigger, who may pick (owner, member, collaborator, `/pick` on a labelled issue), concurrency, permissions, secrets by name, the engine's full commit.
-
-Phases: 1 what a command tells the run (`report.py`, `settings.py`, `topics.py`, `write.py`, `film.py`, `__main__.py`, `conftest.py`, `test_report.py`, `test_settings.py`, `test_topics.py`, `test_write.py`, `test_film.py`, `test_voice.py`, `test_book.py`); 2 the workflow (`.github/workflows/vdlc-github-show.yml`, `.github/actions/prepare/action.yml`, `.github/actions/say-why/action.yml`, `.github/actionlint.yaml`, `requirements.in`, `requirements.txt` with `pyyaml==6.0.5` for tests, `tests/actions.py`: a small stand-in for Actions, `tests/test_workflow.py`); 3 the rehearsal (`tests/stand_in.py`, `tests/stand_in_gh.py`, `tests/test_rehearsal.py`: whole runs with real scripts, git and jq); 4 template and README (`templates/show.yml`, `tests/test_template.py`, `tests/test_project.py`, `README.md`). The commands' printed lines change, so their tests must: never freeze a test named here.
+Built: see Done, the [spec](../sdlc/features/005-vdlc-shows-piece-5-the-staged/spec.md) and the [build log](../sdlc/features/005-vdlc-shows-piece-5-the-staged/build-log.md).
