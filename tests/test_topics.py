@@ -185,6 +185,45 @@ def test_slug_cuts_at_a_word(text, expected):
     assert topics.slug(text) == expected and len(expected) <= 60
 
 
+# ---------------------------------------------------------------- the same news again
+
+TOLD = {"day": "2026-12-21", "title": "The -- Loud --> Kettle", "logline": "A kettle sings.", "news": ["A kettle <whistles>"]}
+
+
+def about(show, day="2026-12-21", **changes):
+    told = TOLD | changes
+    return topics.about(show, dt.date.fromisoformat(day), {"sources": [{"title": title} for title in told["news"]]}, {"title": told["title"], "logline": told["logline"]})
+
+
+def test_about_writes_an_escaped_data_line(show):
+    line = about(show, news=[f"News --> {n}\n-- two" for n in range(9)])
+    start = "<!-- test-night-about 2026-12-21 "
+    assert line.startswith(start) and line.endswith(" -->") and "\n" not in line
+    raw = line.removeprefix(start).removesuffix(" -->")
+    data = json.loads(raw)
+    assert list(data) == ["title", "logline", "news"] and data["title"] == TOLD["title"] and "--" not in raw
+    assert data["news"] == [f"News --> {n} -- two" for n in range(6)]
+
+
+def test_recent_keeps_today_and_yesterday_once_and_ignores_others(show):
+    today, yesterday = about(show, "2026-12-22", title="Today"), about(show)
+    lines = ["Merge it.", "<!-- test-night-story 2026-12-21 test:1 -->", today, today, yesterday, about(show, "2026-12-20", title="Long ago"), about(show, "2026-12-23", title="Later"),
+             yesterday.replace("test-night", "other"), "<!-- test-night-about 2026-12-21 {broken -->"]
+    for end in ("\n", "\r\n"):
+        assert topics.recent(show, end.join(lines), DAY) == [TOLD | {"day": "2026-12-22", "title": "Today"}, TOLD]
+    assert topics.recent(show, "", DAY) == [] and topics.made(show, "\n".join(lines)) == ["2026-12-21 test:1"]
+
+
+@pytest.mark.parametrize("data", ["[1]", "{}", '{"title":[1],"logline":"","news":[]}', '{"title":"x","logline":"","news":"x"}', '{"title":"x","logline":"","news":[1]}'])
+def test_recent_leaves_out_damaged_data(show, data):
+    assert topics.recent(show, f"<!-- test-night-about 2026-12-21 {data} -->", DAY) == []
+
+
+def test_about_uses_titles_not_source_text(show):
+    line = topics.about(show, DAY, {"sources": [{"title": "Safe", "text": ["SECRET ARTICLE TEXT"]}]}, {"title": "T", "logline": "L"})
+    assert "Safe" in line and "SECRET ARTICLE TEXT" not in line
+
+
 # ---------------------------------------------------------------- the commands
 
 def test_find_leaves_out_what_was_made(folder, silent, tmp_path, capsys):

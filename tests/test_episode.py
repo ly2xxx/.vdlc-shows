@@ -53,6 +53,18 @@ def rows(text):
     return [[cell.strip() for cell in line.strip("|").replace("\\|", "¦").split("|")] for line in lines]
 
 
+def test_episode_pages_have_about_but_summary_does_not(made, report):
+    line = '<!-- test-night-about 2026-12-21 {"title":"T","logline":"L","news":["N"]} -->'
+    files = report(made(about=line))
+    assert all(files[name].endswith(f"\n{MARKER}\n{line}\n") for name in ("pr.md", "report.md")) and "test-night-about" not in files["summary.md"]
+
+
+def test_old_made_without_about_still_reports(made, report):
+    for file in (made(), made(about="")):
+        files = report(file)
+        assert files["pr.md"].endswith(f"\n{MARKER}\n") and not any("test-night-about" in text for text in files.values())
+
+
 def test_every_page_has_the_same_table_with_links(made, report):
     files = report(made(), links={"test-night-printer.mp4": "https://example.com/video"})
     assert files["title.txt"] == "The Free Printer / 免费打印机\n"

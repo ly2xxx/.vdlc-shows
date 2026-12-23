@@ -23,6 +23,34 @@ def made(show: Show, text: str) -> list[str]:
     return [" ".join(found.split()) for found in re.findall(rf"<!--\s*{show.prefix}-story\s+([^>]*?)\s*-->", text, re.I)]
 
 
+def _data(value: object) -> str:
+    """JSON for a hidden comment: "--" would end it."""
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).replace("--", "-" + chr(92) + "u002d")
+
+
+def about(show: Show, day: dt.date, topic: dict, script: dict) -> str:
+    """The hidden line that says what an episode told, for the next run to see when a story tells it again."""
+    news = [_text(source.get("title")) for source in (topic.get("sources") or [])[:MAX_ITEMS]]
+    data = {"title": _text(script.get("title")), "logline": _text(script.get("logline")), "news": news}
+    return f"<!-- {show.prefix}-about {day.isoformat()} {_data(data)} -->"
+
+
+def recent(show: Show, text: str, day: dt.date) -> list[dict]:
+    """What the episodes of the day and the day before told, from earlier pull requests, each once. What can't be read is left out."""
+    days, out = {day.isoformat(), (day - dt.timedelta(days=1)).isoformat()}, []
+    for when, data in dict.fromkeys(re.findall(rf"<!-- {re.escape(show.prefix)}-about ({DAY}) (.*?) -->", text)):
+        try:
+            told = json.loads(data)
+        except ValueError:
+            continue
+        if when not in days or not isinstance(told, dict) or not all(isinstance(told.get(key), str) for key in ("title", "logline")):
+            continue
+        news = told.get("news")
+        if isinstance(news, list) and all(isinstance(one, str) for one in news):
+            out.append({"day": when, "title": _text(told["title"]), "logline": _text(told["logline"]), "news": [_text(one) for one in news]})
+    return out
+
+
 def _text(value: object) -> str:
     return " ".join(str(value).split()) if isinstance(value, (str, int, float)) and not isinstance(value, bool) else ""
 
@@ -134,8 +162,8 @@ def markdown(show: Show, day: dt.date, stories: list[dict], languages: tuple[str
         out += [f"### {n}. {one['title']}", "", *([top, ""] if top else []), *pitch, *([bottom] if bottom else []), ""]
     if not stories:
         out += ["*No story today: the news had nothing with enough facts, or could not be read.*", ""]
-    data = json.dumps({"date": day.isoformat(), "languages": list(languages), "topics": without_text(stories)}, ensure_ascii=False, separators=(",", ":"))
-    return "\n".join([*out, f"<!-- {show.prefix}-topics {day.isoformat()} {data.replace('--', '-' + chr(92) + 'u002d')} -->"])   # "--" would end the comment
+    data = {"date": day.isoformat(), "languages": list(languages), "topics": without_text(stories)}
+    return "\n".join([*out, f"<!-- {show.prefix}-topics {day.isoformat()} {_data(data)} -->"])
 
 
 def read_topics(show: Show, body: str) -> tuple[dt.date, tuple[str, ...], list[dict]]:

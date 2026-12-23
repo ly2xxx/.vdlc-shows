@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import json
 import re
 
 import pytest
 from test_scripts import valid
-from vdlc_shows import llm, settings, write
+from vdlc_shows import llm, settings, topics, write
 from vdlc_shows.__main__ import main
 
 SOURCE = {"key": "test:1", "source": "Test Wire", "title": "A Kettle Learns to Whistle", "url": "https://example.com/1", "date": "2026-12-21"}
@@ -75,6 +76,17 @@ def test_write_makes_a_book_in_each_language(desk, tmp_path):
     assert set(report) == {"problems", "names", "seconds", "tries"} and report["problems"] == [] and report["tries"] == 1 and 120 <= report["seconds"] <= 185
     assert "Language: en" in prompts[0] and "Adapt this set" not in prompts[0]
     assert "Language: zh" in prompts[1] and "Adapt this set" in prompts[1] and english()["logline"] in prompts[1]
+
+
+def test_made_json_has_about(desk, folder):
+    made = desk(english(title="The Loud Kettle", logline="It sings."), chinese())[2]
+    assert set(made) == {"episode", "day", "number", "marker", "books", "failed", "about"} and made["about"].startswith("<!-- test-night-about 2026-12-22 ")
+    assert topics.recent(settings.load(folder), made["about"], dt.date(2026, 12, 22)) == [{"day": "2026-12-22", "title": "The Loud Kettle", "logline": "It sings.", "news": ["A Kettle Learns to Whistle"]}]
+
+
+def test_made_json_about_is_empty_without_a_book(desk):
+    code, _, made = desk({}, {}, {}, {}, {}, {})
+    assert code == 1 and made["books"] == [] and made["about"] == ""
 
 
 def test_the_facts_are_the_shows_with_the_pitch_beside_them(desk):
