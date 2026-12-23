@@ -1,0 +1,582 @@
+# A show's episode, one job for each stage. A show's own workflow calls it (templates/show.yml): the hours, who may pick and the secrets stay there.
+#
+# 1 finds the day's stories and opens an issue with them. A "/pick 2" on that issue, or a run by hand with the issue's number, starts at 2.
+# 2 writes the script in each of the show's languages. 3 to 5 record, film and print each language on their own, side by side.
+# 6 opens the pull request with all that was made. A video, a voice or a book that failed never stops it, and the last job says what went wrong.
+#
+# The jobs hand their files on as artifacts named work-…, kept for a day. The videos and the books are artifacts of their own, kept for 30.
+# Every job runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
+name: Show
+
+on:
+  workflow_call:
+    inputs:
+      show:
+        description: "The show's folder, such as shows/my-show"
+        required: true
+        type: string
+      language:
+        description: "all, english or chinese; empty: as the show or the issue says"
+        default: ""
+        type: string
+      issue:
+        description: "The number of a topics issue to make an episode from; empty: find the day's stories and make the first"
+        default: ""
+        type: string
+      pick:
+        description: "With issue: the story's number on it"
+        default: "1"
+        type: string
+      note:
+        description: "With issue: how to steer the jokes"
+        default: ""
+        type: string
+    secrets:
+      OLLAMA_API_KEY:
+        required: true
+      MAIL_USERNAME:
+        required: false
+      MAIL_PASSWORD:
+        required: false
+      MAIL_TO:
+        required: false
+      MAIL_SERVER:
+        required: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SHOW: ${{ inputs.show }}
+  REPO: ${{ github.repository }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+jobs:
+  find:
+    name: 1 · Find the stories
+    if: github.event_name != 'issue_comment' && inputs.issue == ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    outputs:
+      issue: ${{ steps.issue.outputs.number }}
+      stories: ${{ steps.find.outputs.stories }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+      - name: List the stories already made
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p out
+          gh api "repos/$REPO/pulls?state=all&sort=created&direction=desc&per_page=100" \
+            --jq ".[] | select((.head.ref | startswith(\"$SHOW_PREFIX/\")) and .head.repo.full_name == .base.repo.full_name) | .body // \"\"" > out/done.txt \
+            || echo "::warning title=$SHOW_NAME::could not read earlier pull requests; a story may repeat"
+          # the reports on the topics issues carry the same marker, for an episode whose pull request could not be opened
+          gh api "repos/$REPO/issues/comments?sort=created&direction=desc&per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"<!-- $SHOW_PREFIX-story \"))) | .body" >> out/done.txt \
+            || echo "::warning title=$SHOW_NAME::could not read earlier issue comments; a story may repeat"
+      - name: Find the day's stories
+        id: find
+        env:
+          LANGUAGES: ${{ inputs.language }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST }}
+        run: python -m vdlc_shows find --show "$SHOW" --out-dir out --done out/done.txt --language="$LANGUAGES"
+      - name: Open the topics issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          label="$SHOW_PREFIX-topics"
+          gh label create "$label" --repo "$REPO" --color 2F5DA8 --description "$SHOW_NAME: the day's stories; reply /pick N" 2> /dev/null || true
+          number=$(gh api "repos/$REPO/issues" -f title="$SHOW_NAME topics $(date -u +%F)" -F body=@out/topics.md \
+            -f "labels[]=$label" -f "assignees[]=$OWNER" --jq .number)
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+          { printf 'The topics issue: %s\n\n' "https://github.com/$REPO/issues/$number"; cat out/topics.md; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Close the older topics issues
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW: ${{ steps.issue.outputs.number }}
+        run: |
+          gh issue list --repo "$REPO" --label "$SHOW_PREFIX-topics" --state open --limit 100 --json number --jq '.[].number' |
+          while read -r number; do
+            if [ "$number" != "$NEW" ]; then
+              gh issue comment "$number" --repo "$REPO" --body "Superseded by #$NEW."
+              gh api -X PATCH "repos/$REPO/issues/$number" -f state=closed -f state_reason=not_planned > /dev/null
+            fi
+          done
+      - name: Email the stories
+        continue-on-error: true   # an email never stops the episode
+        env:
+          HAS_MAIL: ${{ secrets.MAIL_USERNAME != '' && secrets.MAIL_PASSWORD != '' && secrets.MAIL_TO != '' }}
+          NUMBER: ${{ steps.issue.outputs.number }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+        run: |
+          if [ "$HAS_MAIL" != true ]; then printf '\nSkipped: the email, because the MAIL_* secrets are not set.\n' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
+          { printf 'The topics issue, to follow the episode or pick another story: https://github.com/%s/issues/%s\n\n' "$REPO" "$NUMBER"; cat out/topics.md; } > out/mail.md
+          python -m vdlc_shows mail --show "$SHOW" --subject "$SHOW_NAME topics $(date -u '+%a %d %b')" --body-file out/mail.md
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 1 · Find the stories
+          key: 1-find
+          problem: ${{ steps.find.outputs.problem }}
+
+  write:
+    name: 2 · Write the script
+    needs: find
+    # after the day's stories, or on its own for a picked one (the first job is skipped then)
+    if: ${{ !cancelled() && (needs.find.result == 'skipped' || (needs.find.result == 'success' && needs.find.outputs.stories != '0')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      name: ${{ steps.write.outputs.name }}
+      books: ${{ steps.write.outputs.books }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+      - name: Read the pick
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.find.outputs.issue || github.event.issue.number || inputs.issue }}
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          PICK: ${{ inputs.pick || '1' }}
+          NOTE: ${{ inputs.note }}
+          LANGUAGES: ${{ inputs.issue && inputs.language || '' }}
+        run: |
+          case "$ISSUE" in ''|*[!0-9]*) echo "problem=the issue must be a number" >> "$GITHUB_OUTPUT"; exit 1;; esac
+          if [ -n "$COMMENT_ID" ]; then gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true; fi
+          mkdir -p out
+          gh api "repos/$REPO/issues/$ISSUE" --jq .body > out/issue.md
+          if [ -n "$COMMENT" ]; then how=(--comment="$COMMENT"); else how=(--pick="$PICK" --note="$NOTE" --language="$LANGUAGES"); fi
+          python -m vdlc_shows pick --show "$SHOW" --body-file out/issue.md "${how[@]}" --out out/topic.json > out/started.md
+          printf '\n[Follow the run](%s)\n' "$RUN_URL" >> out/started.md
+          gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@out/started.md > /dev/null
+      - name: Write the script
+        id: write
+        timeout-minutes: 50   # a hanging model service fails this step, so the failure is reported on the issue
+        env:
+          DAILY: ${{ needs.find.result == 'success' }}
+          OLLAMA_API_KEY: ${{ secrets.OLLAMA_API_KEY }}
+          OLLAMA_HOST: ${{ vars.OLLAMA_HOST }}
+        run: |
+          more=()
+          if [ "$DAILY" = true ]; then more=(--issue out/issue.md); fi   # the day's episode may move on to the next stories; a pick stays with its own
+          python -m vdlc_shows write --show "$SHOW" --pick out/topic.json --root "$SHOW/episodes" --made out/made.json "${more[@]}"
+      - name: Pack the script
+        env:
+          FOLDERS: ${{ steps.write.outputs.folders }}
+        run: |
+          mkdir hand
+          cp --parents out/made.json hand
+          while read -r folder; do cp -R --parents "$folder" hand; done <<< "$FOLDERS"
+      - name: Hand the script on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-script
+          path: hand
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 2 · Write the script
+          key: 2-write
+          problem: ${{ steps.pick.outputs.problem || steps.write.outputs.problem }}
+
+  voice:
+    name: 3 · Record the voice (${{ matrix.book.label }})
+    needs: write
+    if: ${{ !cancelled() && needs.write.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        book: ${{ fromJSON(needs.write.outputs.books) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    env:
+      FOLDER: ${{ matrix.book.folder }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+      - name: Get the script
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: work-script
+      - name: Get the voice model
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/vdlc-shows/kokoro
+          key: vdlc-shows-kokoro-v1.0
+      - name: Record the voice
+        id: voice
+        timeout-minutes: 30
+        run: python -m vdlc_shows voice --show "$SHOW" --episode "$FOLDER"
+      - name: Pack the recording
+        run: |
+          mkdir hand
+          cp -R --parents "$FOLDER/voice" "$FOLDER/timing.json" hand
+      - name: Hand the recording on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-voice-${{ matrix.book.language }}
+          path: hand
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 3 · Record the voice (${{ matrix.book.label }})
+          key: 3-voice-${{ matrix.book.language }}
+          problem: ${{ steps.voice.outputs.problem }}
+
+  film:
+    name: 4 · Film the video (${{ matrix.book.label }})
+    needs: [write, voice]
+    if: ${{ !cancelled() && needs.write.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        book: ${{ fromJSON(needs.write.outputs.books) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    env:
+      FOLDER: ${{ matrix.book.folder }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+          tools: "true"
+      - name: Get the script and the recording
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-@(script|voice-${{ matrix.book.language }})
+          merge-multiple: true
+      - name: Film the video
+        id: film
+        timeout-minutes: 60
+        run: python -m vdlc_shows film --show "$SHOW" --episode "$FOLDER"
+      - name: Keep the video to download
+        id: video
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ needs.write.outputs.name }}-video-${{ matrix.book.language }}
+          path: ${{ matrix.book.folder }}/*.mp4
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+      - name: Pack the video
+        env:
+          ADDRESS: ${{ steps.video.outputs.artifact-url }}
+          KEY: ${{ matrix.book.language }}
+        run: |
+          mkdir -p hand/links
+          video=$(ls "$FOLDER"/*.mp4)
+          cp --parents "$video" hand
+          jq -n --arg file "$(basename "$video")" --arg address "$ADDRESS" '{($file): $address}' > "hand/links/$KEY.json"
+          printf '\n[Download the video](%s) (kept for 30 days)\n' "$ADDRESS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Hand the video on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-film-${{ matrix.book.language }}
+          path: hand
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 4 · Film the video (${{ matrix.book.label }})
+          key: 4-film-${{ matrix.book.language }}
+          problem: ${{ steps.film.outputs.problem }}
+
+  book:
+    name: 5 · Make the script book (${{ matrix.book.label }})
+    needs: [write, voice]   # the recording gives the book its times; without one they are estimated
+    if: ${{ !cancelled() && needs.write.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        book: ${{ fromJSON(needs.write.outputs.books) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    env:
+      FOLDER: ${{ matrix.book.folder }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+          tools: "true"
+      - name: Get the script, and the recording when there is one
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-@(script|voice-${{ matrix.book.language }})
+          merge-multiple: true
+      - name: Make the book
+        id: book
+        timeout-minutes: 10
+        run: python -m vdlc_shows book --show "$SHOW" --episode "$FOLDER"
+      - name: Keep the book to download
+        id: pdf
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ needs.write.outputs.name }}-book-${{ matrix.book.language }}
+          path: ${{ matrix.book.folder }}/*.pdf
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+      - name: Pack the book
+        env:
+          ADDRESS: ${{ steps.pdf.outputs.artifact-url }}
+        run: |
+          mkdir hand
+          cp --parents "$FOLDER"/*.pdf "$FOLDER/script.md" "$FOLDER/cover.jpg" hand
+          printf '\n[Download the book](%s) (kept for 30 days)\n' "$ADDRESS" >> "$GITHUB_STEP_SUMMARY"
+      - name: Hand the book on
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-book-${{ matrix.book.language }}
+          path: hand
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 5 · Make the script book (${{ matrix.book.label }})
+          key: 5-book-${{ matrix.book.language }}
+          problem: ${{ steps.book.outputs.problem }}
+
+  publish:
+    name: 6 · Open the pull request
+    needs: [find, write, voice, film, book]
+    # with whatever was made: only a missing script stops it
+    if: ${{ !cancelled() && needs.write.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ISSUE: ${{ needs.find.outputs.issue || github.event.issue.number || inputs.issue }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+      - name: Get everything that was made
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-*
+          merge-multiple: true
+      - name: Open the pull request
+        id: pr
+        env:
+          RUN: ${{ github.run_number }}.${{ github.run_attempt }}
+        run: |
+          base=$(gh api "repos/$REPO" --jq .default_branch)   # a scheduled run's event does not name it
+          REF="$SHOW_PREFIX/$(jq -r .episode out/made.json)-$RUN"
+          export REF
+          shopt -s nullglob
+          links=(links/*.json)   # one for each video that was made
+          jq -n '[inputs] | add // {}' "${links[@]}" < /dev/null > out/links.json
+          title=$(python -m vdlc_shows report --show "$SHOW" --made out/made.json --out-dir out --links out/links.json)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git switch -qc "$REF"
+          jq -r '.books[].folder' out/made.json | while read -r folder; do
+            find "$folder" -type f ! -name '*.wav' ! -name '*.mp4' -exec git add -- {} +   # git's own exclusions can leave a new folder out
+          done
+          git commit -qm "$SHOW_NAME episode: $title" -m "From #$ISSUE. Run: $RUN_URL"
+          git push -q origin "$REF"
+          url=$(gh api "repos/$REPO/pulls" -f title="$SHOW_NAME: $title" -f head="$REF" -f base="$base" -F body=@out/pr.md --jq .html_url) \
+            || { url="https://github.com/$REPO/compare/$base...$REF"; echo "::warning title=$SHOW_NAME::Actions may not open pull requests here (Settings → Actions → General); open it from $url"; }
+          { echo "url=$url"; echo "branch=$REF"; echo "title=$title"; } >> "$GITHUB_OUTPUT"
+      - name: Show what was made
+        env:
+          PR: ${{ steps.pr.outputs.url }}
+          REF: ${{ steps.pr.outputs.branch }}
+          HAS_MAIL: ${{ secrets.MAIL_USERNAME != '' && secrets.MAIL_PASSWORD != '' && secrets.MAIL_TO != '' }}
+        run: |
+          skipped=()
+          if [ "$HAS_MAIL" != true ]; then skipped=(--skipped "the email, because the MAIL_* secrets are not set."); fi
+          python -m vdlc_shows report --show "$SHOW" --made out/made.json --out-dir out --links out/links.json "${skipped[@]}"
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Report on the issue
+        run: gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@out/report.md > /dev/null
+      - name: Email the episode
+        continue-on-error: true   # the pull request is already open
+        env:
+          TITLE: ${{ steps.pr.outputs.title }}
+          MAIL_USERNAME: ${{ secrets.MAIL_USERNAME }}
+          MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+          MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+        run: |
+          shopt -s nullglob
+          files=()
+          for kind in pdf mp4; do   # the books first: a video that makes the email too large is left out
+            while read -r folder; do
+              for file in "$folder"/*."$kind"; do files+=(--attach "$file"); done
+            done < <(jq -r '.books[].folder' out/made.json)
+          done
+          python -m vdlc_shows mail --show "$SHOW" --subject "$SHOW_NAME episode: $TITLE" --body-file out/report.md "${files[@]}"
+      - name: Say why it failed
+        if: failure()
+        uses: ./.vdlc-engine/.github/actions/say-why
+        with:
+          stage: 6 · Open the pull request
+          key: 6-publish
+          problem: ${{ steps.pr.outputs.problem }}
+
+  report:
+    name: Report what went wrong
+    needs: [find, write, voice, film, book, publish]
+    # a job that ran out of time counts as cancelled
+    if: ${{ !cancelled() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Get the reasons
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-problem-*
+          merge-multiple: true
+          path: problem
+      - name: Report on the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.find.outputs.issue || github.event.issue.number || inputs.issue }}
+          NAME: ${{ github.workflow }}
+          NEEDS: ${{ toJSON(needs) }}
+          PUBLISHED: ${{ needs.publish.result == 'success' }}
+        run: |
+          mkdir -p problem
+          {
+            printf '### %s: a stage failed\n\n' "$NAME"
+            jq -r 'to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key' <<< "$NEEDS" | while read -r job; do
+              case "$job" in
+                find) stage="1 · Find the stories";; write) stage="2 · Write the script";; voice) stage="3 · Record the voice";;
+                film) stage="4 · Film the video";; book) stage="5 · Make the script book";; *) stage="6 · Open the pull request";;
+              esac
+              if ! cat "problem/${stage%% *}-$job"*.md 2> /dev/null; then printf -- '- **%s**: it gave no reason, or ran out of time. See its log.\n\n' "$stage"; fi
+            done
+            if [ "$PUBLISHED" = true ]; then printf 'Everything else was made and is in the pull request. '; fi
+            printf '[The run](%s) shows every stage. Reply `/pick <number>` to try again, with another story or a note.\n' "$RUN_URL"
+          } > failure.md
+          cat failure.md >> "$GITHUB_STEP_SUMMARY"
+          case "$ISSUE" in ''|*[!0-9]*) exit 0;; esac   # no issue yet: the run's page has it
+          gh api "repos/$REPO/issues/$ISSUE/comments" -F body=@failure.md > /dev/null

@@ -150,7 +150,7 @@ def test_a_voice_the_model_does_not_have_is_named(folder, episode, kokoro, monke
 def test_the_command_says_what_it_recorded(folder, episode, kokoro, capsys):
     target = episode()
     assert main(["voice", "--show", str(folder), "--episode", str(target)]) == 0
-    assert capsys.readouterr().out.startswith("3 lines in the voice pip-en: 0:0") and (target / "timing.json").exists()
+    assert capsys.readouterr().out.startswith("The voice pip-en, 3 lines, 0:0") and (target / "timing.json").exists()
 
 
 def test_a_script_without_lines_and_one_that_is_missing(folder, episode, kokoro, capsys):

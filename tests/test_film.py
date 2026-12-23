@@ -97,7 +97,7 @@ def ffmpeg(tmp_path, monkeypatch):
     place = tmp_path / "bin/ffmpeg"
     place.parent.mkdir()
 
-    def fake(body='for out; do :; done; echo "$@" > "$(dirname "$0")/asked"; exec cat > "$out"'):
+    def fake(body='for out; do :; done; echo "$@" >> "$(dirname "$0")/asked"; [ "$out" = - ] || exec cat > "$out"'):
         place.write_text(f"#!/bin/sh\n{body}\n", encoding="utf-8")
         place.chmod(0o755)
         monkeypatch.setenv("PATH", f"{place.parent}{os.pathsep}{os.environ['PATH']}")
@@ -109,7 +109,7 @@ def test_film_gives_the_stage_its_mouth_and_ffmpeg_every_frame(folder, recorded,
     asked = ffmpeg()
     assert main(["film", "--show", str(folder), "--episode", str(recorded)]) == 0
     out = recorded / "test-night-2026-12-22-kettle.mp4"
-    assert capsys.readouterr().out == f"{out.resolve()}\n" and not list(recorded.glob("*.part.mp4"))
+    assert capsys.readouterr().out == f"**{out.name}**: 0:14, {out.stat().st_size / 1e6:.1f} MB\n" and not list(recorded.glob("*.part.mp4"))   # this ffmpeg can't say how loud it is
     script = json.loads(json.dumps(SET))
     timing.apply_timing(recorded, script)
     _, is_open = film.mix(recorded, script)
@@ -154,3 +154,11 @@ def test_a_real_ffmpeg_makes_a_video_with_sound(folder, recorded):
     seconds = timing.LEAD + timing.length(script) + timing.WALK_OFF + timing.END_CARD
     assert (picture["codec_name"], picture["width"], picture["height"], sound["codec_name"]) == ("h264", 64, 36, "aac")
     assert float(picture["duration"]) == pytest.approx(seconds, abs=0.1) and float(sound["duration"]) == pytest.approx(seconds, abs=0.1)
+
+
+def test_the_loudness_is_the_whole_videos(ffmpeg, tmp_path):
+    said = "  t: 1.0  I: -30.1 LUFS\\n[Parsed_ebur128_0 @ 0x5] Summary:\\n  Integrated loudness:\\n    I:         -15.2 LUFS\\n    Threshold: -25.6 LUFS\\n"
+    asked = ffmpeg(f'echo "$@" > "$(dirname "$0")/asked"; printf "{said}" >&2')
+    assert film.loudness(tmp_path / "a video.mp4") == "-15.2 LUFS" and f"-i {tmp_path / 'a video.mp4'} -vn -af ebur128 -f null -" in asked.read_text()
+    ffmpeg("exit 1")
+    assert film.loudness(tmp_path / "a video.mp4") == ""

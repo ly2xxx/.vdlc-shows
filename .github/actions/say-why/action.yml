@@ -1,0 +1,38 @@
+name: Say why a stage failed
+description: The reason, on the stage's page and for the job that reports it on the issue
+
+inputs:
+  stage:
+    description: The stage's name, as the run shows it
+    required: true
+  key:
+    description: A short name for its file, such as 3-voice-en
+    required: true
+  problem:
+    description: What the engine said was wrong; empty when it said nothing
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Write the reason
+      shell: bash
+      env:
+        STAGE: ${{ inputs.stage }}
+        KEY: ${{ inputs.key }}
+        PROBLEM: ${{ inputs.problem }}
+      run: |
+        mkdir -p problem
+        {
+          printf -- '- **%s**\n\n' "$STAGE"
+          printf '%s\n' "${PROBLEM:-It gave no reason: see its log.}" | sed -n '1,30s/^/      /p'   # indented: plain text on GitHub
+          echo
+        } > "problem/$KEY.md"
+        cat "problem/$KEY.md" >> "$GITHUB_STEP_SUMMARY"
+    - name: Hand it on
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      with:
+        name: work-problem-${{ inputs.key }}
+        path: problem
+        retention-days: 1
+        overwrite: true

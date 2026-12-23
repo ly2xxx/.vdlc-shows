@@ -44,9 +44,13 @@ class Show:
     aloud: dict = field(default_factory=dict)   # words the voice gets wrong: any of ALOUD
     book: dict = field(default_factory=dict)    # for each language, what its script book says: any of BOOK
 
+    def variable(self, setting: str) -> str:
+        """The name of a variable for this show, such as MY_SHOW_MODEL for the prefix my-show."""
+        return f"{self.prefix.replace('-', '_')}_{setting}".upper()
+
     def env(self, setting: str, default: str = "") -> str:
-        """The variable for this show, such as MY_SHOW_MODEL for the prefix my-show. An empty one counts as not set."""
-        return os.environ.get(f"{self.prefix.replace('-', '_')}_{setting}".upper(), "").strip() or default
+        """That variable's value. An empty one counts as not set."""
+        return os.environ.get(self.variable(setting), "").strip() or default
 
     @property
     def text_model(self) -> str:

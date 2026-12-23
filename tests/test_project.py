@@ -36,14 +36,16 @@ def test_ruff_and_git_leave_out_what_they_should():
 
 def test_the_readme_names_every_command_setting_and_file():
     text = read("README.md")
-    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "find", "pick", "write", "voice", "film", "book", "report", "mail"))
-    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "INTRO", "CARDS", "HOOK", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT", "VDLC_SHOWS_MODELS", "REPO", "REF", "ISSUE", "RUN_URL", "PR")
+    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "find", "pick", "write", "voice", "film", "book", "report", "mail", "settings"))
+    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "INTRO", "CARDS", "HOOK", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT", "VDLC_SHOWS_MODELS", "REPO", "REF", "ISSUE", "RUN_URL", "PR", "GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "VARIABLES", "<PREFIX>_LANGUAGE", "MY_SHOW_LANGUAGE")
     assert all(f"`{name}`" in text for name in names) and all(f"\n{key} = " in text for key in ("name", "host", "prefix", "languages", "seconds", "en", "zh")) and "\n# min_words = " in text
+    jobs = re.findall(r"^    name: (.*?)(?: \(\$\{\{.*)?$", read(".github/workflows/vdlc-github-show.yml"), re.M)
+    assert len(jobs) == 7 and all(f"\n| {job} | " in text for job in jobs) and "templates/show.yml" in text
     assert all(f"\n# {key} = " in text for key in ("letters", "said", "capitals", "readings", "intro", "notes", "words"))
 
 
 def test_the_engine_names_no_show():
     """No real show, and not the invented one of the tests either."""
-    names = re.compile("bounce.?" "back|safe.?" "mode|nor" "bert|触底反弹|麦克斯|test.?night|\\bpip\\b(?! install)", re.I)
-    files = [path for folder in ("vdlc_shows", "templates", ".github/workflows") for path in (ROOT / folder).rglob("*") if path.is_file() and "__pycache__" not in path.parts]
+    names = re.compile("bounce.?" "back|safe.?" "mode|nor" "bert|触底反弹|麦克斯|test.?night|(?<!cache: )\\bpip\\b(?! install)", re.I)
+    files = [path for folder in ("vdlc_shows", "templates", ".github") for path in (ROOT / folder).rglob("*") if path.is_file() and "__pycache__" not in path.parts]
     assert len(files) > 6 and [path.name for path in files if names.search(path.read_text(encoding="utf-8"))] == []
