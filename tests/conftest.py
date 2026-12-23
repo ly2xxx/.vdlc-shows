@@ -5,7 +5,7 @@ import pytest
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures/show"
 VARIABLES = ("OLLAMA_API_KEY", "OLLAMA_HOST", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT",
-             "TEST_NIGHT_MODEL", "TEST_NIGHT_VOICE", "TEST_NIGHT_VOICE_ZH", "GITHUB_STEP_SUMMARY")
+             "TEST_NIGHT_MODEL", "TEST_NIGHT_VOICE", "TEST_NIGHT_VOICE_ZH", "VDLC_SHOWS_MODELS", "GITHUB_STEP_SUMMARY")
 
 
 @pytest.fixture(autouse=True)

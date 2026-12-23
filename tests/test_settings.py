@@ -154,3 +154,18 @@ def test_min_words_is_optional_and_a_whole_number(folder):
         toml.write_text(f"min_words = {wrong}\n" + before, encoding="utf-8")
         with pytest.raises(settings.SettingsError, match="min_words must be a whole number"):
             settings.load(folder)
+
+
+def test_the_words_a_voice_gets_wrong(folder):
+    show = settings.load(folder)
+    assert show.aloud == {"letters": ["EV"], "said": {"24/7": "24 7"}, "readings": {"点球": "dian3 qiu2"}}
+    assert settings.load(write(folder)).aloud == {} and settings.load(write(folder, aloud="{capitals = []}")).aloud == {"capitals": []}
+
+
+@pytest.mark.parametrize("value, said", [
+    ("3", "aloud must be a table"), ("{loud = 1}", "aloud.loud is not a setting"), ('{letters = "EV"}', "aloud.letters must be a list of texts"), ('{letters = ["EV", ""]}', "aloud.letters must be a list of texts"),
+    ("{capitals = {}}", "aloud.capitals must be a list of texts"), ('{said = ["a"]}', "aloud.said must be a table of texts"), ("{said = {EV = 1}}", "aloud.said must be a table of texts"),
+    ('{readings = {"点球" = "dian3"}}', "aloud.readings.点球 must have one syllable with its tone for each character, such as dian3 qiu2"),
+    ('{readings = {"点球" = "dian qiu"}}', "aloud.readings.点球 must have one syllable with its tone for each character, such as dian3 qiu2")])
+def test_aloud_problems(folder, value, said):
+    assert problems(write(folder, aloud=value)) == [said]

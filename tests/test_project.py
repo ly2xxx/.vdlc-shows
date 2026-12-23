@@ -24,6 +24,7 @@ def test_what_the_checks_download_is_pinned():
 
 def test_every_package_is_pinned():
     wanted, pinned = ([line for line in read(name).splitlines() if line and not line.startswith("#")] for name in ("requirements.in", "requirements.txt"))
+    assert {"markdown", "pillow", "numpy", "scipy", "soundfile", "kokoro-onnx", "misaki[zh]"} <= set(wanted)
     assert "markdown" in wanted and "markdown==3.11.4" in pinned
     assert all(re.fullmatch(r"[a-z0-9-]+==[0-9.]+", line) for line in pinned) and {line.split("[")[0] for line in wanted} <= {line.split("==")[0] for line in pinned}
 
@@ -35,9 +36,10 @@ def test_ruff_and_git_leave_out_what_they_should():
 
 def test_the_readme_names_every_command_setting_and_file():
     text = read("README.md")
-    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "find", "pick", "write", "mail"))
-    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "INTRO", "CARDS", "HOOK", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT")
+    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "find", "pick", "write", "voice", "film", "mail"))
+    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "INTRO", "CARDS", "HOOK", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT", "VDLC_SHOWS_MODELS")
     assert all(f"`{name}`" in text for name in names) and all(f"\n{key} = " in text for key in ("name", "host", "prefix", "languages", "seconds", "en", "zh")) and "\n# min_words = " in text
+    assert all(f"\n# {key} = " in text for key in ("letters", "said", "capitals", "readings"))
 
 
 def test_the_engine_names_no_show():
