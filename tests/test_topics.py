@@ -224,6 +224,91 @@ def test_about_uses_titles_not_source_text(show):
     assert "Safe" in line and "SECRET ARTICLE TEXT" not in line
 
 
+@pytest.fixture
+def ask(show, monkeypatch):
+    """The list's order after the question about 3 stories, or as many as wanted, and the prompts. An answer may be an error."""
+    def run(answer, stories=3, made=(), episodes=(TOLD,)):
+        prompts, items = [], [item(n, title=f"Item {n}", text=[f"start{n} " + "word " * 58 + "last", "TOO_FAR " * 40]) for n in range(1, 6)]
+
+        def chat(prompt, name):
+            prompts.append((prompt, name))
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        monkeypatch.setattr(llm, "available", lambda: True)
+        monkeypatch.setattr(llm, "chat_json", chat)
+        return topics.repeats_last(show, [topics.story([n], items, f"Story {n}", {"why": f"why{n}"}) for n in range(1, stories + 1)], items, list(made), list(episodes)), prompts
+    return run
+
+
+def titles(stories):
+    return [(one["title"], one.get("repeats")) for one in stories]
+
+
+def test_repeats_last_asks_the_model_once_with_the_rules_and_samples(show, ask):
+    ((prompt, name),) = ask({"same": []}, stories=2)[1]
+    assert name == show.text_model and prompt.startswith("Find repeats\n")
+    for words in ("another\noutlet tells it", "analysis or a review", "NOT the same news when something new happened, even to the same club, person, company or product", "unclear, it is not a repeat",
+                  "A kettle sings.", "A kettle <whistles>", '"n": 2', "Story 2", "why2", "Item 2", "start2", "last"):
+        assert words in prompt, words
+    assert "TOO_FAR" not in prompt and "Item 3" not in prompt
+
+
+def test_repeats_last_marks_and_puts_repeats_last(ask):
+    stories, _ = ask({"same": [{"n": 1, "episode": 1}]})
+    assert titles(stories) == [("Story 2", None), ("Story 3", None), ("Story 1", TOLD["title"])] and "repeats" not in stories[0]
+
+
+def test_repeats_last_ignores_invalid_model_entries(ask):
+    wrong = [1, None, {"n": 1}, {"n": 9, "episode": 1}, {"n": 0, "episode": 1}, {"n": 1, "episode": 2}, {"n": "1", "episode": 1}, {"n": True, "episode": 1}, {"n": [1], "episode": 1}]
+    assert titles(ask({"same": [*wrong, {"n": 2, "episode": 1}]})[0]) == [("Story 1", None), ("Story 3", None), ("Story 2", TOLD["title"])]
+
+
+@pytest.mark.parametrize("answer", [{"same": "bad"}, {"same": []}, {}, [], [{"n": 1, "episode": 1}]])
+def test_repeats_last_keeps_the_list_on_nonsense(ask, answer):
+    assert titles(ask(answer)[0]) == [("Story 1", None), ("Story 2", None), ("Story 3", None)]
+
+
+def test_repeats_last_keeps_the_list_when_the_model_fails(ask, capsys):
+    stories, _ = ask(RuntimeError("SECRET"))
+    out = "".join(capsys.readouterr())
+    assert titles(stories) == [("Story 1", None), ("Story 2", None), ("Story 3", None)] and out.count("::warning") == 1 and "RuntimeError" in out and "SECRET" not in out
+
+
+def test_repeats_last_asks_nothing_without_episodes_or_model(show, ask, monkeypatch):
+    assert ask({}, episodes=())[1] == [] == ask({}, stories=0)[1]
+    one = [story(1)]
+    monkeypatch.setattr(llm, "available", lambda: False)
+    monkeypatch.setattr(llm, "chat_json", lambda prompt, name: pytest.fail("asked"))
+    assert topics.repeats_last(show, one, [item(1)], [], [TOLD]) is one
+
+
+def test_repeats_last_keeps_arrange_first_story_and_drops_added(show, ask, monkeypatch):
+    def arrange(stories, items, made):   # story 3 first, one of its own, and story 2 lost; as copies, which a show may make
+        assert made == ["a marker"] and len(stories) == 3
+        return [dict(stories[2]), topics.story([5], items), dict(stories[0])]
+    monkeypatch.setattr(show.module("sources"), "arrange", arrange)
+    assert titles(ask({"same": [{"n": 4, "episode": 1}]}, stories=4, made=["a marker"])[0]) == [("Story 3", None), ("Story 1", None), ("Story 2", None), ("Story 4", TOLD["title"])]
+
+
+def test_all_repeats_keep_order_and_warn(show, ask, monkeypatch, capsys):
+    monkeypatch.setattr(show.module("sources"), "arrange", lambda *_: pytest.fail("arranged"))
+    stories, _ = ask({"same": [{"n": n, "episode": 1} for n in (2, 1)]}, stories=2)
+    assert titles(stories) == [("Story 1", TOLD["title"]), ("Story 2", TOLD["title"])] and "".join(capsys.readouterr()).count("::warning") == 1
+    body = topics.markdown(show, DAY, stories, BOTH)
+    assert body.count("so it comes after new stories. Reply /pick ") == 2 and "so it is not made today" not in body and "Reply /pick 1 to" in body
+
+
+def test_repeat_note_and_pick_on_a_mixed_issue(show, ask):
+    stories, _ = ask({"same": [{"n": 1, "episode": 1}]}, episodes=[TOLD | {"title": "The *Loud* --> @kettle"}])
+    body = topics.markdown(show, DAY, stories, BOTH)
+    note = "*The same news as the last episode, The \\*Loud\\* --&gt; @\u200bkettle, so it is not made today. Reply /pick 3 to make it anyway.*"
+    assert f"### 3. Story 1\n\n{note}\n" in body and body.count("The same news as") == 1 and body.count("-->") == 1 and "TOO_FAR" not in body
+    assert topics.read_topics(show, body)[2] == stories
+    picked = topics.pick(show, body, 3)
+    assert picked["topic"]["title"] == "Story 1" and picked["topic"]["repeats"] == "The *Loud* --> @kettle" and picked["number"] == 3
+
+
 # ---------------------------------------------------------------- the commands
 
 def test_find_leaves_out_what_was_made(folder, silent, tmp_path, capsys):

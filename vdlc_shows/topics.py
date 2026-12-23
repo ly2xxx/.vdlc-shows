@@ -6,6 +6,7 @@ import json
 import re
 
 from . import llm
+from .episode import said
 from .report import warning
 from .settings import LANGUAGES, Show
 
@@ -15,6 +16,24 @@ PITCH = ("why", "angle", "hook", "joke")
 LABELS = {"why": "Why it's hot", "angle": "Comedy angle", "hook": "Hook", "joke": "Sample joke"}
 WORDS = {"english": "en", "en": "en", "英文": "en", "英语": "en", "chinese": "zh", "zh": "zh", "mandarin": "zh", "中文": "zh", "汉语": "zh"}
 ALL = ("all", "both", "bilingual", "双语")
+SAMPLE = 60     # words of each item's text the model gets, to tell a repeat
+REPEATS = """Find repeats
+A daily comedy show makes one episode a day about one news story. Below are its last episodes and today's stories (JSON).
+Say which of today's stories tell the same news again as one of the episodes.
+
+The same news is the same event: the same match, launch, announcement, decision or report. It is still the same when another
+outlet tells it, or when the story is only reactions to it, or analysis or a review of it.
+It is NOT the same news when something new happened, even to the same club, person, company or product: the next match, a manager
+sacked, a new price, a recall. The same subject alone is not the same news. When it is unclear, it is not a repeat: leave it out.
+
+The last episodes:
+{episodes}
+
+Today's stories:
+{stories}
+
+Answer JSON: {{"same": [{{"n": <story number from 1>, "episode": <episode number from 1>}}]}}, or {{"same": []}} when no story is a repeat.
+"""
 DAY = r"\d{4}-\d{2}-\d{2}"
 
 
@@ -115,6 +134,38 @@ def suggest(show: Show, items: list[dict], made: list[str]) -> list[dict]:
     return show.module("sources").arrange(stories, items, made)[:STORIES]
 
 
+def _repeat_prompt(stories: list[dict], items: list[dict], episodes: list[dict]) -> str:
+    def told(item: dict) -> dict:
+        return {"title": item["title"], "sample": " ".join(" ".join(item["text"]).split()[:SAMPLE])}
+    today = [{"n": n, "title": one["title"], "why": one["why"], "items": [told(items[i - 1]) for i in one["items"]]} for n, one in enumerate(stories, 1)]
+    last = [{"episode": n} | one for n, one in enumerate(episodes, 1)]
+    return REPEATS.format(episodes=json.dumps(last, ensure_ascii=False, indent=1), stories=json.dumps(today, ensure_ascii=False, indent=1))
+
+
+def repeats_last(show: Show, stories: list[dict], items: list[dict], made: list[str], episodes: list[dict]) -> list[dict]:
+    """The day's stories with those that tell a recent episode's news again at the end, marked with its title, so that the first one is new."""
+    if not stories or not episodes or not llm.available():
+        return stories
+    prompt = _repeat_prompt(stories, items, episodes)
+    try:
+        answer = llm.chat_json(prompt, show.text_model)
+    except Exception as error:   # the service, not the show
+        warning(f"{show.name} repeats", f"the model did not answer ({type(error).__name__}), so a story may tell the last episode's news again")
+        return stories
+    same = answer.get("same") if isinstance(answer, dict) else None
+    for one in same if isinstance(same, list) else []:
+        n, episode = (one.get("n"), one.get("episode")) if isinstance(one, dict) else (None, None)
+        if type(n) is int and type(episode) is int and 1 <= n <= len(stories) and 1 <= episode <= len(episodes):   # True is an int too
+            stories[n - 1]["repeats"] = episodes[episode - 1]["title"]
+    again, new = [one for one in stories if "repeats" in one], [one for one in stories if "repeats" not in one]
+    if again and not new:
+        warning(f"{show.name} repeats", "every story is the same news as the last episode; story 1 is still made")
+    if not again or not new:
+        return stories
+    order = [one for one in show.module("sources").arrange(new, items, made) if one in new]   # the show's rules for the first story hold again
+    return order + [one for one in new if one not in order] + again
+
+
 def slug(text: str) -> str:
     """For a folder's name: at most 60 letters, cut at a word."""
     out = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")
@@ -157,9 +208,11 @@ def markdown(show: Show, day: dt.date, stories: list[dict], languages: tuple[str
     out = [show.module("prompts").INTRO.strip().replace("{language}", language_name(show, languages)), ""]
     if stories and not any(one[key] for one in stories for key in PITCH):
         out += ["*This list was made without the model, so it has no jokes. Check that the secret `OLLAMA_API_KEY` works.*", ""]
+    so = "it comes after new stories" if all("repeats" in one for one in stories) else "it is not made today"
     for n, one in enumerate(stories, 1):
+        again = f"*The same news as the last episode, {said(one['repeats'])}, so {so}. Reply /pick {n} to make it anyway.*" if "repeats" in one else ""
         top, pitch, bottom = above(one), [f"- **{LABELS[key]}:** {one[key]}" for key in PITCH if one[key]], below(one)
-        out += [f"### {n}. {one['title']}", "", *([top, ""] if top else []), *pitch, *([bottom] if bottom else []), ""]
+        out += [f"### {n}. {one['title']}", "", *([again, ""] if again else []), *([top, ""] if top else []), *pitch, *([bottom] if bottom else []), ""]
     if not stories:
         out += ["*No story today: the news had nothing with enough facts, or could not be read.*", ""]
     data = {"date": day.isoformat(), "languages": list(languages), "topics": without_text(stories)}
