@@ -20,3 +20,19 @@ Status: built. Files changed: vdlc_shows/aloud.py, vdlc_shows/settings.py, vdlc_
 - `mandarin` makes the sounds with misaki. The model's tokenizer reads only the Latin letters between the characters, as English; it has no Chinese.
 - A reading needs one syllable with its tone for each character, or it is a settings problem. A wrong one would stop the recording.
 - A closing quote after a full stop ends a sentence, so the voice breathes there. One of the shows went straight on; two committed lines change.
+
+## Phase 2: The room's sounds
+
+Status: built. Files changed: vdlc_shows/sfx.py, tests/test_sfx.py.
+
+Every beat of a script has its sound, made from noise and oscillators: the laughs, claps and groans of both shows, and the stings that only one of them had.
+
+**Checks**
+
+- `python -m pytest tests/test_sfx.py -v`: 24 passed
+- `sdlc_stage.py verify --phase 2`: exit 0
+
+**Deviations**
+
+- The sounds are the shows' own: all 27 that the engine shares with them come out the same. The plan describes seeded noise of a given length instead.
+- A beat is found by its word, such as the `laugh` in `big laugh`, as in the shows and in `scripts.check`. A laugh or a trombone has its own length, not exactly the seconds asked for.
