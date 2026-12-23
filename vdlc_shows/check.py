@@ -1,19 +1,22 @@
 """What is there and what is missing in a show's folder, for a person to read."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
-from . import settings
+from . import scripts, settings, timing
 from .report import Report
 
-MODULES = {"sources": ("items", "facts"), "prompts": (), "checks": (), "stage": ("Show", "host_sheet", "Show.frame", "Show.stills")}   # each file, and what the engine calls
+# Each file, and what the engine uses from it: names in capitals are values, the others are called.
+MODULES = {"sources": ("items", "facts", "arrange", "mark"), "prompts": ("INTRO", "topics", "script"), "checks": ("CARDS", "HOOK", "problems"),
+           "stage": ("Show", "host_sheet", "Show.frame", "Show.stills")}
 
 
 def _has(module: object, path: str) -> bool:
     for name in path.split("."):
         module = getattr(module, name, None)
-    return callable(module)
+    return module is not None if path.isupper() else callable(module)
 
 
 def _is_set(*names: str) -> bool:
@@ -32,7 +35,22 @@ def _module(report: Report, show: settings.Show, name: str, needed: tuple[str, .
         report.add("fail" if missing else "ok", f"{name}.py", f"has no {', '.join(missing)}" if missing else "")
 
 
-def run(folder: Path) -> Report:
+def _episode(report: Report, show: settings.Show, folder: Path) -> None:
+    """The script in an episode's folder, against the facts beside it: for one that a person changed."""
+    try:
+        script, facts = (json.loads((folder / name).read_text(encoding="utf-8")) for name in ("script.json", "facts.json"))
+        language = script.get("lang") if isinstance(script, dict) else None
+        problems, names = scripts.check(show, script, facts, language if language in show.languages else show.languages[0])
+    except (Exception, SystemExit) as error:
+        report.add("fail", folder.name, f"can't be checked: {type(error).__name__}: {error}")
+        return
+    for problem in problems:
+        report.add("fail", folder.name, problem)
+    if not problems:
+        report.add("ok", folder.name, f"about {timing.clock(timing.length(script))}; names to read: {', '.join(names) or 'none'}")
+
+
+def run(folder: Path, episode: Path | None = None) -> Report:
     try:
         show = settings.load(folder)
     except settings.SettingsError as error:
@@ -44,6 +62,8 @@ def run(folder: Path) -> Report:
         report.add("ok", "show.toml", f"{show.host}, {' and '.join(show.languages)}, {show.seconds[0]} to {show.seconds[1]} seconds")
         for name, needed in MODULES.items():
             _module(report, show, name, needed)
+        if episode:
+            _episode(report, show, episode)
     if _is_set("OLLAMA_API_KEY"):
         report.add("ok", "Ollama key")
     else:
