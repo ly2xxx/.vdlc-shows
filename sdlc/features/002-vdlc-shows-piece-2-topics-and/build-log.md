@@ -55,3 +55,23 @@ Status: built. Files changed: vdlc_shows/scripts.py, vdlc_shows/check.py, vdlc_s
 - The show's `problems` is called only when the shape is right, so that it can count on it. An error inside it is not turned into a problem for the model, which couldn't fix it.
 - The day after a section's title counts only as its year: the 21 of `(2026-12-21)` is not a fact.
 - `check.run` takes the episode's folder as a second argument, and an episode that can't be read is a row.
+
+## Phase 4: Write, README and project checks
+
+Status: built. Files changed: vdlc_shows/write.py, vdlc_shows/__main__.py, README.md, tests/test_write.py, tests/test_project.py.
+
+`write` makes the script of a picked story in each of its languages, up to three tries each, and `made.json` says what there is and what failed.
+
+**Checks**
+
+- `python -m pytest tests/test_write.py tests/test_project.py -v`: 37 passed
+- `sdlc_stage.py verify --phase 4`: exit 0
+
+**Deviations**
+
+- A refused try goes back with its problems and the last answer, added by the engine below the show's own prompt. The plan puts the problems into the facts, where a show's prompt might not show them.
+- The wait after a failed service is 20 seconds, then 40, as in both shows, and there is none after the last try.
+- The pitch stands directly under `story` in the facts, as both shows have it, with `fetched` to the minute.
+- One free name is found for all languages together, so `<episode>-2` and `<episode>-2-zh` belong to each other.
+- The marker's warning has the show's name as its title. A marker that could break out of its comment counts as empty.
+- The README names a show's files, the commands and the settings, not the engine's own modules.
