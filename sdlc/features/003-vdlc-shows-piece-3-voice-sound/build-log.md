@@ -36,3 +36,22 @@ Every beat of a script has its sound, made from noise and oscillators: the laugh
 
 - The sounds are the shows' own: all 27 that the engine shares with them come out the same. The plan describes seeded noise of a given length instead.
 - A beat is found by its word, such as the `laugh` in `big laugh`, as in the shows and in `scripts.check`. A laugh or a trombone has its own length, not exactly the seconds asked for.
+
+## Phase 3: The recording command
+
+Status: built. Files changed: vdlc_shows/voice.py, vdlc_shows/__main__.py, tests/conftest.py, tests/test_voice.py.
+
+`voice` says every line of an episode's script into a WAV file, sentence by sentence with a breath between them, and writes how long each one takes to `timing.json`.
+
+**Checks**
+
+- `python -m pytest tests/test_voice.py -v`: 14 passed
+- `sdlc_stage.py verify --phase 3`: exit 0
+
+**Deviations**
+
+- `speak` gets the written sentence and turns it into words or sounds itself, as the design says. The spec's behaviour 19 and the plan's tests have the made-up speaker hear `80 dollars`; a test with a stand-in for Kokoro shows that the model does.
+- `models()` also fetches a file that is missing, as in the shows, so there is one place that makes the folder right. The plan has a second function for it.
+- Neither command catches errors itself: `main` ends every command with 2 and one line on standard error, `error: ...`. The plan prints it on standard output.
+- A voice that the model doesn't have, and a script in a language that the show doesn't have, are named in the error.
+- The silence around each sentence is cut to a moment, as in the shows.
