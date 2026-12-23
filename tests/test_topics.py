@@ -322,6 +322,21 @@ def test_find_leaves_out_what_was_made(folder, silent, tmp_path, capsys):
     assert "No story today" in (tmp_path / "out/topics.md").read_text(encoding="utf-8")
 
 
+def test_find_moves_repeats_and_says_so(folder, tmp_path, monkeypatch, capsys):
+    done, page = tmp_path / "done.txt", tmp_path / "page.md"
+    done.write_text(about(settings.load(folder), title="Yesterday") + "\n<!-- test-night-story 2026-12-21 test:9 -->", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(page))
+    monkeypatch.setattr(llm, "available", lambda: True)
+    monkeypatch.setattr(llm, "chat_json", lambda prompt, name: {"same": [{"n": 1, "episode": 1}]} if prompt.startswith("Find repeats") else {"stories": [story(1), story(2), story(3)]})
+
+    def find(day):
+        assert main(["find", "--show", str(folder), "--out-dir", str(tmp_path), "--done", str(done), "--date", day]) == 0
+        return titles(topics.read_topics(settings.load(folder), (tmp_path / "topics.md").read_text(encoding="utf-8"))[2])
+    assert find("2026-12-22") == [("Story 2", None), ("Story 3", None), ("Story 1", "Yesterday")]
+    assert page.read_text(encoding="utf-8") == "- Story 1 moved after new stories: the same news as the last episode, Yesterday.\n"
+    assert find("2026-12-23") == [("Story 1", None), ("Story 2", None), ("Story 3", None)]   # two days later it may come first
+
+
 @pytest.fixture
 def issue(folder, silent, tmp_path):
     main(["find", "--show", str(folder), "--out-dir", str(tmp_path), "--done", str(tmp_path / "none.txt"), "--date", "2026-12-22"])

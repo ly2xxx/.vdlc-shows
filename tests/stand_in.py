@@ -1,6 +1,6 @@
 """Runs an engine command as the workflow does, with stand-ins for the model, the voice, ffmpeg and the mail server.
 
-STAND_IN_FAILS names what must fail, such as "film-zh book-en", "slow-film" to run out of time, or "news" for a day without any; STAND_IN_CALLS is the folder where it notes what was asked.
+STAND_IN_FAILS names what must fail, such as "film-zh book-en", "slow-film" to run out of time, "news" for a day without any, or "repeat" for a day after an episode with the first story's news; STAND_IN_CALLS is the folder where it notes what was asked.
 """
 import json
 import os
@@ -17,6 +17,8 @@ def chat(prompt, model):
     from test_write import chinese, english
     with (CALLS / "model.txt").open("a", encoding="utf-8") as file:
         file.write(f"{model}: {prompt.splitlines()[0]}\n")
+    if prompt.startswith("Find repeats"):
+        return {"same": [{"n": 1, "episode": 1}]}
     if prompt.startswith("Pick stories"):
         if "find" in FAILS:
             raise OSError("no answer")
