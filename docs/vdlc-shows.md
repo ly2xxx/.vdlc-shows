@@ -20,7 +20,7 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 ## Facts the plan must not guess
 
 - A show's folder holds `show.toml`, `sources.py`, `prompts.py`, `checks.py`, `stage.py`, optional modules of its own that those import with `from . import look`, and `episodes/`. It has no `__init__.py`.
-- `sources.py` has `items(done)` and `facts(topic)`. `stage.py` has `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. The names in `prompts.py` and `checks.py` are settled in piece 2.
+- `sources.py` has `items(made)`, `facts(topic)`, `arrange(stories, items, made)` and `mark(topic, facts, day)`; `prompts.py` has `INTRO`, `topics(items)` and `script(facts, language, source)`; `checks.py` has `CARDS`, `HOOK` and `problems(script, facts, language)`. Piece 2 says what each does. `stage.py` has `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`.
 - Python 3.12 reads TOML with `tomllib` (standard library, binary file); a syntax error is `tomllib.TOMLDecodeError`, a `ValueError`.
 - Ollama: `POST {host}/api/chat` with `{"model", "messages": [{"role": "user", "content"}], "stream": false, "format": "json"}` and `Authorization: Bearer <key>` answers `{"message": {"content": "<JSON as text>"}}`. The default host is `https://ollama.com`.
 - Pinned versions the shows use: `markdown==3.11.4`. Checks use `ruff==0.17.8` and actionlint 1.7.7: `actionlint_1.7.7_linux_amd64.tar.gz` from its GitHub release `v1.7.7`, SHA-256 `023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757`, run as `./actionlint -shellcheck= -pyflakes=`.
@@ -59,7 +59,29 @@ A show's folder can be read and checked, the model can be asked, and an email ca
 
 ## Piece 2: Topics and scripts
 
-`find`, `pick` and `write`: the topics issue, the marker of stories already made, the pick with its note and language, the tries, the length, and the number checks in English and Chinese. What is true for only one show stays in its `checks.py` and `sources.py`. Exact names are added before the piece starts.
+`find` lists the day's stories, `pick` takes one, `write` makes its script in each chosen language. Tests replace `llm.chat_json`.
+
+**Data.** An item is `{"key", "source", "title", "url", "date", "text": [paragraphs]}` and any other JSON of the show's. A story is `{"items": [numbers from 1], "title", "why", "angle", "hook", "joke", "sources": [its items without "text"]}`. A script is `{"lang", "title", "logline", "end_card": [1 to 3 texts], "segments": [6 to 9]}`; a segment is `{"name", "hook", "card", "lines": [1 to 4]}`; a line is `{"text", "mood"}` (happy, excited, shock, deadpan), with optional `"direction"` and `"beat"`. `show.toml` may have `min_words` (whole number, 0 without it): the fewest words of news a story needs.
+
+**`numbers.py`**: `numbers(text) -> set` of every amount in figures, English words or Chinese numerals: `4K` is 4 and 4000, `twenty-one` 21, `nineteen eighty-four` 1984, `half a million` 500000, `三万五` 35000, `1亿5000万` 150000000, `两点五` 2.5, `百分之五十` 50. `invented(text, known) -> list`: those not known, except 0 to 3; for `4K` it is enough that 4000 is known. `三点一个` may be a time or 3.1: known either way is enough.
+
+**`timing.py`**: `length(script)` in seconds: 2.6 English words or 4.2 Chinese characters a second, 0.35 after each line, 0.4 between segments, and `beat_seconds(beat)`: 2.2 for big, applause, cheer, roar; 1.9 trombone, dial-up; 1.6 laugh, groan, shout; else 1.2. `BEATS`: laugh, applause, cheer, groan, gasp, shout, roar, rimshot, trombone, air horn, error chime, dial-up. `clock(seconds)`: `2:05`.
+
+**`topics.py`**
+- `made(show, text)`: what stands in each `<!-- <prefix>-story ... -->` of earlier pull requests, as a list of texts. `sources.items(made)` leaves those stories out.
+- `suggest(show, items, made)`: asks `prompts.topics(items)`, whose answer is `{"stories": [story without "sources"]}`. Kept: known item numbers, each item in one story, at most 6 a story, at least `min_words` in title and text, at most 8 stories. An empty title becomes the first item's. Then `sources.arrange(stories, items, made)` gives the final list (also with no key or a failed or empty answer, when `stories` is `[]`), of which 8 stay. `story(numbers, items, title="", pitch={})` builds one.
+- `markdown(show, day, stories, languages)`: `prompts.INTRO` with `{language}` filled in (All, English, Chinese), each story, and last a comment `<!-- <prefix>-topics <day> <JSON> -->` with the languages and stories, no `text`, and no `--` inside. If a show's `sources.py` has `above(story)` or `below(story)`, their text stands above the pitch, and in place of the line of sources.
+- `read_topics(show, body) -> (day, languages, stories)` and `parse_pick(show, comment) -> (number, languages, note)`: `/pick 2 chinese focus on the price`. Only a show with two languages reads a language word: all, both, english, en, chinese, zh, 英文, 中文, 双语. Damaged data is a `ValueError`.
+
+**`scripts.py`**: `tidy(answer, cards)` keeps only a script's fields and drops empty optional ones. `check(show, script, facts, language) -> (problems, names)`; no input makes it raise.
+- Proof is each section's `title` and `lines` in the facts, and `checks.proof(facts)` if there is one; never the pitch. Every number seen or heard must be in it.
+- `checks.CARDS` gives each card type's fields: a number is the most letters of a text, `int` a whole number, `(least, most, letters)` a list, an object nested fields; `?` after a name means optional. `checks.HOOK` is the hook's most letters. A Chinese character counts as two.
+- Also: the shape, `show.seconds`, a beat from `BEATS`, the language (Chinese lines in Chinese, no Chinese in English), then `checks.problems`. A Chinese script has `names` (`[{"en", "zh"}]`, each `en` in the proof); one adapted from another has `adaptation` (5 to 16 of `{"en", "zh", "why"}`).
+- `names`: capitalised words not in the proof, for a person to read; in Chinese, the listed names.
+
+**`write.py`**: `run(show, pick, root, made) -> int`. The facts are `sources.facts(topic)` with `fetched`, `rule` and `story` (the pitch and the note) added; fewer than `min_words` stops it. Each language, the main one first, gets up to 3 tries of `prompts.script(facts, language, source)`, `source` being the script already made; a refused try goes back with its problems, a failed service waits 20 seconds a try, and no key stops at once. Folders are `<episode>` and `<episode>-zh`, with `-2` when taken, holding `facts.json`, `script.json` and `check.json` (`problems`, `names`, `seconds`, `tries`). `made.json` has `episode`, `day`, `number`, `marker` (from `sources.mark`, which may be empty: a warning), `books` (`language`, `folder`) and `failed` (`language`, `problems`). A failed language leaves no folder; with no book the exit code is 1.
+
+**Commands**: `find --out-dir <dir> [--done <file>] [--language <word>] [--date <day>]` writes `topics.md`, with no story too; `pick --body-file <file> (--pick <n> [--note] [--language] | --comment <text>) --out <file>`; `write --pick <file> --root <episodes> --made <file>`; `check --episode <folder>` also checks a script a person changed. Each has `--show`. `check` knows the new names, and the fixture show has them.
 
 ## Piece 3: Voice, sound and video
 
