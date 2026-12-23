@@ -2,7 +2,7 @@
 
 The engine behind daily cartoon stand-up shows. Each day it finds the stories, writes a two to three minute set about one of them, checks it against the facts, records the voice, films the video, makes the script book and opens a pull request for a person to review.
 
-It is being built in pieces, and the workflow that runs all of this comes last. Today it can check a show's folder, list the day's stories, take a pick, write the scripts, record the voice, film the video and send an email. The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
+It is being built in pieces, and the workflow that runs all of this comes last. Today it can check a show's folder, list the day's stories, take a pick, write the scripts, record the voice, film the video, make the script book, say what was made and send an email. The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
 
 ## A show
 
@@ -13,7 +13,7 @@ A show is a folder in a studio repository, such as `shows/my-show`. The engine h
 | `show.toml` | The settings, below |
 | `sources.py` | `items(made)`: the news to choose from, without the stories already made. `facts(topic)`: the fact sheet, with its `sections`. `arrange(stories, items, made)`: the final list, also when the model gave none. `mark(topic, facts, day)`: what the pull request's marker says. If it wants, `above(story)` and `below(story)`: its own lines around a pitch |
 | `prompts.py` | `INTRO`: the top of the issue. `topics(items)` and `script(facts, language, source)`: what the model is asked, with the host's character |
-| `checks.py` | `CARDS`: each card's fields and longest texts. `HOOK`: the longest hook. `problems(script, facts, language)`: what only this show checks. If it wants, `proof(facts)`: more texts that count as fact |
+| `checks.py` | `CARDS`: each card's fields and longest texts. `HOOK`: the longest hook. `problems(script, facts, language)`: what only this show checks. If it wants, `proof(facts)`: more texts that count as fact, and `describe(card, language)`: a card in words, for the script book |
 | `stage.py` | `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. A frame is an RGB Pillow image, all of one even size, 24 a second. The times come from `vdlc_shows.timing`: `LEAD` seconds of walking on, `timeline(script)`, then `WALK_OFF` and `END_CARD`. The engine sets the show's `mouth`, one true or false a frame |
 
 Other files in the folder can be imported from these with `from . import look`. [`tests/fixtures/show`](tests/fixtures/show) is a small invented show to copy from. Finished episodes go in the folder's `episodes/`.
@@ -36,6 +36,11 @@ zh = "zm_yunxi"
 # said = {SaaS = "sass"}               # read as something else
 # capitals = ["NBA", "US"]             # with this, any other word in capitals is a shout, read in small letters
 # readings = {"点球" = "dian3 qiu2"}    # a Chinese word's sounds, with their tones
+
+# [book.en]                            # what the script book says about the show, for each language, all optional
+# intro = ["Kay is made up. {source}"]  # paragraphs on the title page
+# notes = {Voice = "Dry and quick."}   # on the host's page, under the host's picture
+# words = {hook = "On screen: "}       # other words than the book's own, listed in vdlc_shows/words.py; empty leaves one out
 ```
 
 ## Commands
@@ -79,6 +84,18 @@ python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/
 makes `my-show-<name>.mp4` beside the script, once the voice is there: the stage's frames, the voice and the room's laughs, at about -15 LUFS. It needs `ffmpeg`.
 
 ```bash
+python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/<name>
+```
+
+makes the script book for whoever films the set: `script.md`, `my-show-<name>.pdf` with a picture of each scene and the fact sheet, and `cover.jpg`. It uses the recorded times when the voice is there. The PDF needs the fonts DejaVu for English and WenQuanYi Zen Hei for Chinese (`fonts-dejavu-core`, `fonts-wqy-zenhei`).
+
+```bash
+python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out
+```
+
+says what was made, in one table with links: `title.txt` and `pr.md` for the pull request, `report.md` for the issue and the email, `summary.md` for the run's page. `--links` is a JSON file with the address of each video by its file name, and `--skipped` something the run left out, and why; it may be given more than once.
+
+```bash
 python -m vdlc_shows mail --show shows/my-show --subject "Tonight" --body-file report.md --attach book.pdf
 ```
 
@@ -90,6 +107,7 @@ sends an email. Without the mail settings, or with wrong ones, it says so and th
 | :-- | :-- |
 | `OLLAMA_API_KEY` | The model that writes. `OLLAMA_HOST` replaces `https://ollama.com` |
 | `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_TO` | Emails, optional. For Gmail the password is an app password. `MAIL_SERVER` and `MAIL_PORT` replace `smtp.gmail.com` and 465 |
+| `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR` | The links in the report, set by the workflow: `owner/name`, the episode's branch or commit, the issue's number, the run's address and the pull request's |
 | `VDLC_SHOWS_MODELS` | Another folder for the voice model than `~/.cache/vdlc-shows/kokoro` |
 | `<PREFIX>_MODEL` | Another text model for one show, such as `MY_SHOW_MODEL` |
 | `<PREFIX>_VOICE`, `<PREFIX>_VOICE_<LANGUAGE>` | Another voice, for the show's main language and for its other one, such as `MY_SHOW_VOICE_ZH` |
