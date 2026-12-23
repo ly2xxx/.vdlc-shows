@@ -5,6 +5,7 @@
     python -m vdlc_shows pick --show shows/my-show --body-file issue.md --pick 2 --out topic.json   # or --comment "/pick 2 focus on the price"
     python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
     python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story   # voice/ and timing.json
+    python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # the video, once the voice is there
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
 """
 from __future__ import annotations
@@ -63,6 +64,12 @@ def _voice(args: argparse.Namespace) -> int:
     return 0
 
 
+def _film(args: argparse.Namespace) -> int:
+    from . import film
+    print(film.make(settings.load(args.show), args.episode))
+    return 0
+
+
 def _mail(args: argparse.Namespace) -> int:
     from . import mail
     mail.send(settings.load(args.show), args.subject, args.body_file, args.attach)
@@ -98,7 +105,7 @@ def main(argv: list[str] | None = None) -> int:
     write.add_argument("--pick", type=Path, required=True)
     write.add_argument("--root", type=Path, required=True, help="the folder of the show's episodes")
     write.add_argument("--made", type=Path, required=True)
-    for name, run, text in (("voice", _voice, "record an episode's script"),):
+    for name, run, text in (("voice", _voice, "record an episode's script"), ("film", _film, "film an episode whose voice is recorded")):
         command(name, run, text).add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json")
     post = command("mail", _mail, "send an email, when the MAIL_* settings are there")
     post.add_argument("--subject", required=True)

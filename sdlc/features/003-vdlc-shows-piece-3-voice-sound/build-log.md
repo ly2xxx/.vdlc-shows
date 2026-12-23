@@ -55,3 +55,24 @@ Status: built. Files changed: vdlc_shows/voice.py, vdlc_shows/__main__.py, tests
 - Neither command catches errors itself: `main` ends every command with 2 and one line on standard error, `error: ...`. The plan prints it on standard output.
 - A voice that the model doesn't have, and a script in a language that the show doesn't have, are named in the error.
 - The silence around each sentence is cut to a moment, as in the shows.
+
+## Phase 4: The film command and the README
+
+Status: built. Files changed: vdlc_shows/film.py, vdlc_shows/__main__.py, tests/fixtures/show/stage.py, tests/test_film.py, README.md, tests/test_project.py.
+
+`film` makes the episode's video from the show's own stage: the voice on each line, the room on each beat, applause at both ends, and a mouth that opens with the voice.
+
+**Checks**
+
+- `python -m pytest tests/test_film.py tests/test_project.py -v`: 19 passed
+- `sdlc_stage.py verify --phase 4`: exit 0
+
+**Deviations**
+
+- The sound starts with the walk-on and ends with the end card (`LEAD`, `WALK_OFF`, `END_CARD`), as the design's timing says. The plan films only the lines.
+- The mouth follows how loud the voice is, frame by frame, as in the shows. The plan opens it for the whole line.
+- The level is raised to about -15 LUFS and rounded off below 0.7, as the design says. The plan only turns down what is too loud. Three real episodes came out at -15.6, -15.4 and -13.8 LUFS.
+- A sound may be up to a tenth of a second from the stage's `duration`, because a video has whole frames.
+- The stand-in for ffmpeg is a small script on `PATH`, so there is no constant only for the tests.
+- Every frame must be RGB and as large as the first, or the error names the frame.
+- For a real recorded episode, the sound and the mouth are the same as that show's own code makes.
