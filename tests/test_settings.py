@@ -121,7 +121,7 @@ def test_voice(folder, monkeypatch):
 def test_module_imports_with_relative_import(folder):
     path, show = list(sys.path), settings.load(folder)
     stage = show.module("stage")
-    assert stage.host_sheet() == stage.look.MARKER == "test-night-look" and callable(stage.Show) and show.module("stage") is stage
+    assert stage.look.MARKER == "test-night-look" and callable(stage.host_sheet) and callable(stage.Show) and show.module("stage") is stage
     assert sys.path == path and "stage" not in sys.modules and "look" not in sys.modules
 
 
@@ -129,7 +129,7 @@ def test_module_not_shared_between_folders(folder, tmp_path):
     other = Path(shutil.copytree(folder, tmp_path / "other"))
     (other / "look.py").write_text("MARKER = 1\n", encoding="utf-8")
     first, second = settings.load(folder).module("stage"), settings.load(other).module("stage")
-    assert first is not second and (first.host_sheet(), second.host_sheet()) == ("test-night-look", 1)
+    assert first is not second and (first.look.MARKER, second.look.MARKER) == ("test-night-look", 1)
 
 
 def test_missing_module(folder):
@@ -169,3 +169,25 @@ def test_the_words_a_voice_gets_wrong(folder):
     ('{readings = {"点球" = "dian qiu"}}', "aloud.readings.点球 must have one syllable with its tone for each character, such as dian3 qiu2")])
 def test_aloud_problems(folder, value, said):
     assert problems(write(folder, aloud=value)) == [said]
+
+
+def test_what_the_script_book_says_about_the_show(folder):
+    book = settings.load(folder).book
+    assert book["en"] == {"intro": ["Pip is made up. {source}"], "notes": {"Who Pip is": "A kettle repairer who talks back."}, "words": {"hook": "HOOK: "}}
+    assert book["zh"] == {"words": {"show": "测试之夜", "host": "皮普"}} and settings.load(write(folder)).book == {}
+    assert settings.load(write(folder, book='{en = {words = {read = ""}}}')).book["en"]["words"] == {"read": ""}   # an empty word leaves its line out
+
+
+@pytest.mark.parametrize("value, said", [
+    ("3", "book must be a table"), ("{fr = {}}", "book.fr must be one of en, zh"), ("{en = 3}", "book.en must be a table"), ("{en = {loud = 1}}", "book.en.loud is not a setting"),
+    ('{en = {intro = "a"}}', "book.en.intro must be a list of texts"), ('{en = {intro = ["a", ""]}}', "book.en.intro must be a list of texts"), ("{en = {notes = [1]}}", "book.en.notes must be a table of texts"),
+    ("{zh = {notes = {a = 1}}}", "book.zh.notes must be a table of texts"), ("{en = {words = {hook = 1}}}", "book.en.words must be a table of texts"),
+    ('{en = {words = {hock = "a"}}}', "book.en.words.hock is not one of the book's words"), ('{en = {intro = ["By {hosts}"]}}', "book.en.intro: {hosts} is not something the book can fill in"),
+    ('{en = {words = {about = "{}"}}}', "book.en.words: {} is not something the book can fill in")])
+def test_book_problems(folder, value, said):
+    assert problems(write(folder, book=value)) == [said]
+
+
+def test_the_words_of_a_language_the_show_leaves_out_may_stay(folder):
+    show = settings.load(write(folder, languages='["en"]', voices='{en = "pip-en"}', book='{zh = {intro = ["a"]}}'))
+    assert show.languages == ("en",) and show.book == {"zh": {"intro": ["a"]}}

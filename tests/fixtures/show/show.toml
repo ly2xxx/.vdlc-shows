@@ -13,3 +13,16 @@ zh = "pip-zh"
 letters = ["EV"]
 said = {"24/7" = "24 7"}
 readings = {"点球" = "dian3 qiu2"}
+
+[book.en]
+intro = ["Pip is made up. {source}"]
+
+[book.en.notes]
+"Who Pip is" = "A kettle repairer who talks back."
+
+[book.en.words]
+hook = "HOOK: "
+
+[book.zh.words]
+show = "测试之夜"
+host = "皮普"
