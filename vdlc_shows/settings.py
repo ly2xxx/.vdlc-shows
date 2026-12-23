@@ -12,8 +12,9 @@ from pathlib import Path
 from types import ModuleType
 
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
-LANGUAGES = ("en", "zh")
-KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model")
+LANGUAGES = {"en": "English", "zh": "Chinese"}
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words")
+OPTIONAL = ("model", "min_words")
 PREFIX = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 
 
@@ -35,6 +36,7 @@ class Show:
     seconds: tuple[int, int]     # the shortest and the longest set
     voices: dict[str, str]
     model: str = DEFAULT_MODEL
+    min_words: int = 0           # the fewest words of news a story needs
 
     def env(self, setting: str, default: str = "") -> str:
         """The variable for this show, such as MY_SHOW_MODEL for the prefix my-show. An empty one counts as not set."""
@@ -66,19 +68,21 @@ def _is_text(value: object) -> bool:
 
 def _problems(data: dict) -> list[str]:
     problems = [f"{key} is not a setting" for key in data if key not in KEYS]
-    problems += [f"{key} is missing" for key in KEYS if key not in data and key != "model"]
+    problems += [f"{key} is missing" for key in KEYS if key not in data and key not in OPTIONAL]
     for key in ("name", "host", "model"):
         if key in data and not _is_text(data[key]):
             problems.append(f"{key} must be text that isn't empty")
     if "prefix" in data and not (isinstance(data["prefix"], str) and PREFIX.fullmatch(data["prefix"])):
         problems.append("prefix must be small letters, digits and single hyphens, such as my-show")
     languages = data.get("languages")
-    known = isinstance(languages, list) and bool(languages) and all(item in LANGUAGES for item in languages) and len(set(languages)) == len(languages)
+    known = isinstance(languages, list) and bool(languages) and all(isinstance(item, str) and item in LANGUAGES for item in languages) and len(set(languages)) == len(languages)
     if "languages" in data and not known:
         problems.append("languages must be en, zh or both, each once")
     seconds = data.get("seconds")
     if "seconds" in data and not (isinstance(seconds, list) and len(seconds) == 2 and all(type(item) is int for item in seconds) and 0 < seconds[0] < seconds[1]):
         problems.append("seconds must be the shortest and the longest set, two rising whole numbers")
+    if "min_words" in data and not (type(data["min_words"]) is int and data["min_words"] >= 0):
+        problems.append("min_words must be a whole number, 0 or more")
     voices = data.get("voices")
     if "voices" in data and not isinstance(voices, dict):
         problems.append("voices must be a table")
@@ -102,4 +106,5 @@ def load(folder: Path | str) -> Show:
     if problems:
         raise SettingsError(problems)
     return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
-                seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip())
+                seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip(),
+                min_words=data.get("min_words", 0))

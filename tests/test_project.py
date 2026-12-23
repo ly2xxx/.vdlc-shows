@@ -35,9 +35,9 @@ def test_ruff_and_git_leave_out_what_they_should():
 
 def test_the_readme_names_every_command_setting_and_file():
     text = read("README.md")
-    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "mail"))
-    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT")
-    assert all(f"`{name}`" in text for name in names) and all(f"\n{key} = " in text for key in ("name", "host", "prefix", "languages", "seconds", "en", "zh"))
+    assert all(f"python -m vdlc_shows {command} --show " in text for command in ("check", "find", "pick", "write", "mail"))
+    names = ("show.toml", "sources.py", "prompts.py", "checks.py", "stage.py", "episodes/", "OLLAMA_API_KEY", "OLLAMA_HOST", "INTRO", "CARDS", "HOOK", "MAIL_USERNAME", "MAIL_PASSWORD", "MAIL_TO", "MAIL_SERVER", "MAIL_PORT")
+    assert all(f"`{name}`" in text for name in names) and all(f"\n{key} = " in text for key in ("name", "host", "prefix", "languages", "seconds", "en", "zh")) and "\n# min_words = " in text
 
 
 def test_the_engine_names_no_show():

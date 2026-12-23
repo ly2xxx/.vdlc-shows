@@ -1,0 +1,189 @@
+"""Writing a picked story's scripts, with a replaced model."""
+from __future__ import annotations
+
+import copy
+import json
+import re
+
+import pytest
+from test_scripts import valid
+from vdlc_shows import llm, settings, write
+from vdlc_shows.__main__ import main
+
+SOURCE = {"key": "test:1", "source": "Test Wire", "title": "A Kettle Learns to Whistle", "url": "https://example.com/1", "date": "2026-12-21"}
+TOPIC = {"items": [1], "title": "A pitch with 99 in it", "why": "why", "angle": "angle", "hook": "hook", "joke": "joke", "sources": [SOURCE]}
+PICKED = {"episode": "2026-12-22-kettle", "day": "2026-12-22", "number": 2, "languages": ["en", "zh"], "topic": TOPIC}
+
+
+def english(**more):
+    """A set that needs only what the fixture show's news says: the 7 whistles."""
+    script = valid()
+    for card in (segment["card"] for segment in script["segments"]):
+        card.update({"big": "7"} if card["type"] == "stat" else {})
+    return script | more
+
+
+def chinese(adapted=True, **more):
+    script = english() | valid("zh") | {"names": [{"en": "Kettle", "zh": "水壶"}]}
+    for segment in script["segments"]:
+        segment["card"].update({"big": "7"} if segment["card"]["type"] == "stat" else {})
+    return script | ({"adaptation": [{"en": "a", "zh": "甲", "why": "c"}] * 5} if adapted else {}) | more
+
+
+@pytest.fixture
+def desk(folder, tmp_path, monkeypatch):
+    """Runs `write` with the model's answers; gives the exit code, the prompts and what made.json says."""
+    monkeypatch.setattr(write, "WAIT", 0)
+
+    def use(*answers, picked=None, **changes):
+        prompts = []
+
+        def chat(prompt, model):
+            prompts.append(prompt)
+            answer = answers[len(prompts) - 1]
+            if isinstance(answer, Exception):
+                raise answer
+            return copy.deepcopy(answer)
+        monkeypatch.setattr(llm, "chat_json", chat)
+        (tmp_path / "topic.json").write_text(json.dumps(PICKED | changes if picked is None else picked), encoding="utf-8")
+        made = tmp_path / "out/made.json"
+        made.unlink(missing_ok=True)
+        code = main(["write", "--show", str(folder), "--pick", str(tmp_path / "topic.json"), "--root", str(tmp_path / "episodes"), "--made", str(made)])
+        return code, prompts, json.loads(made.read_text(encoding="utf-8")) if made.exists() else None
+    return use
+
+
+def read(book, name):
+    from pathlib import Path
+    return json.loads((Path(book["folder"]) / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def folders(tmp_path):
+    return sorted(path.name for path in (tmp_path / "episodes").iterdir()) if (tmp_path / "episodes").exists() else []
+
+
+def test_write_makes_a_book_in_each_language(desk, tmp_path):
+    code, prompts, made = desk(english(), chinese())
+    assert code == 0 and folders(tmp_path) == ["2026-12-22-kettle", "2026-12-22-kettle-zh"] and len(prompts) == 2
+    assert {key: made[key] for key in ("episode", "day", "number", "marker", "failed")} == {
+        "episode": "2026-12-22-kettle", "day": "2026-12-22", "number": 2, "marker": "<!-- test-night-story 2026-12-22 test:1 -->", "failed": []}
+    assert [book["language"] for book in made["books"]] == ["en", "zh"] and made["books"][1]["folder"].endswith("episodes/2026-12-22-kettle-zh")
+    first, second = made["books"]
+    assert sorted(path.name for path in (tmp_path / "episodes/2026-12-22-kettle").iterdir()) == ["check.json", "facts.json", "script.json"]
+    assert read(first, "script") == english() and read(second, "script") == chinese() | {"adapted_from": "2026-12-22-kettle"}
+    report = read(first, "check")
+    assert set(report) == {"problems", "names", "seconds", "tries"} and report["problems"] == [] and report["tries"] == 1 and 120 <= report["seconds"] <= 185
+    assert "Language: en" in prompts[0] and "Adapt this set" not in prompts[0]
+    assert "Language: zh" in prompts[1] and "Adapt this set" in prompts[1] and english()["logline"] in prompts[1]
+
+
+def test_the_facts_are_the_shows_with_the_pitch_beside_them(desk):
+    _, prompts, made = desk(english(), languages=["en"], note="focus on the price")
+    facts = read(made["books"][0], "facts")
+    assert set(facts) == {"fetched", "rule", "story", "sections"} and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z", facts["fetched"])
+    assert facts["rule"] == write.RULE == "Every number, name and claim in the script comes from the sections below."
+    assert facts["story"] == {"title": "A pitch with 99 in it", "why": "why", "angle": "angle", "hook": "hook", "joke": "joke", "note": "focus on the price"}
+    assert facts["sections"][0]["title"] == "Test Wire: A Kettle Learns to Whistle (2026-12-21)" and "focus on the price" in prompts[0]
+
+
+def test_the_pitch_proves_nothing(desk):
+    code, prompts, _ = desk(*[english(logline="All 99 of them.")] * 3, languages=["en"])
+    assert code == 1 and "logline: number 99 is not in the facts" in prompts[1]
+
+
+def test_a_chinese_set_alone_is_not_adapted(desk, tmp_path):
+    code, prompts, made = desk(chinese(adapted=False), languages=["zh"])
+    assert code == 0 and folders(tmp_path) == ["2026-12-22-kettle-zh"] and "Adapt this set" not in prompts[0]
+    assert "adapted_from" not in read(made["books"][0], "script")
+
+
+@pytest.mark.parametrize("answers, made_in, failed_in", [
+    ((english(), {}, {}, {}), "en", "zh"), (({}, {}, {}, chinese(adapted=False)), "zh", "en")])
+def test_a_language_that_fails_is_left_out_and_reported(desk, tmp_path, answers, made_in, failed_in):
+    code, _, made = desk(*answers)
+    assert code == 0 and [book["language"] for book in made["books"]] == [made_in] and len(folders(tmp_path)) == 1
+    assert [failed["language"] for failed in made["failed"]] == [failed_in] and "segments must be a list of 6 to 9 segments" in made["failed"][0]["problems"]
+
+
+def test_with_no_book_nothing_is_left(desk, tmp_path, capsys):
+    code, prompts, made = desk({}, {}, {}, languages=["en"])
+    assert code == 1 and len(prompts) == 3 and folders(tmp_path) == [] and made["books"] == [] and len(made["failed"]) == 1
+    assert all("Previous problems" in prompt and "segments must be a list" in prompt for prompt in prompts[1:]) and "Previous problems" not in prompts[0]
+    assert "no English script passed the checks after 3 tries" in capsys.readouterr().err
+
+
+def test_a_second_try_sees_its_last_answer_and_can_pass(desk):
+    code, prompts, made = desk(english(logline="Forty-three legs."), english(), languages=["en"])
+    assert code == 0 and "logline: number 43 is not in the facts" in prompts[1] and "Forty-three legs." in prompts[1]
+    assert read(made["books"][0], "check")["tries"] == 2
+
+
+@pytest.mark.parametrize("answer", ["text", None, [], 5])
+def test_an_answer_that_is_no_object_is_a_refused_try(desk, answer):
+    assert desk(answer, english(), languages=["en"])[0] == 0
+
+
+def test_a_failing_service_is_asked_again_after_a_wait(desk, monkeypatch):
+    waits = []
+    monkeypatch.setattr(write.time, "sleep", waits.append)
+    monkeypatch.setattr(write, "WAIT", 20)
+    code, prompts, _ = desk(OSError("down"), OSError("down"), english(), languages=["en"])
+    assert code == 0 and prompts[0] == prompts[1] == prompts[2] and waits == [20, 40]
+
+
+def test_without_a_key_it_stops_at_once(desk, tmp_path):
+    code, prompts, made = desk(llm.LlmError("OLLAMA_API_KEY is not set"), languages=["en"])
+    assert code == 1 and len(prompts) == 1 and folders(tmp_path) == [] and "OLLAMA_API_KEY" in made["failed"][0]["problems"][0]
+
+
+def test_too_little_news_stops_it(desk, folder, tmp_path, capsys):
+    toml = folder / "show.toml"
+    before = toml.read_text(encoding="utf-8")
+    toml.write_text("min_words = 17\n" + before, encoding="utf-8")
+    code, prompts, made = desk()
+    said = "not enough facts: 16 words, 17 needed"
+    assert code == 1 and prompts == [] and folders(tmp_path) == [] and said in capsys.readouterr().err
+    assert made["books"] == [] and made["failed"] == [{"language": language, "problems": [said]} for language in ("en", "zh")]
+    toml.write_text("min_words = 16\n" + before, encoding="utf-8")
+    assert desk(english(), languages=["en"])[0] == 0
+
+
+def test_a_taken_name_gets_a_number_in_every_language(desk, tmp_path):
+    (tmp_path / "episodes/2026-12-22-kettle-zh").mkdir(parents=True)
+    _, _, made = desk(english(), languages=["en"])
+    assert made["episode"] == "2026-12-22-kettle-2"
+    _, _, made = desk(english(), chinese())
+    assert made["episode"] == "2026-12-22-kettle-3"
+    assert folders(tmp_path) == ["2026-12-22-kettle-2", "2026-12-22-kettle-3", "2026-12-22-kettle-3-zh", "2026-12-22-kettle-zh"]
+
+
+@pytest.mark.parametrize("says", ["", "2026-12-22 --> <b>", "one\ntwo"])
+def test_a_story_that_cannot_be_marked_is_reported(desk, folder, says, capsys):
+    path = folder / "sources.py"
+    path.write_text(path.read_text(encoding="utf-8") + f"\n\ndef mark(topic, facts, day):\n    return {says!r}\n", encoding="utf-8")
+    code, _, made = desk(english(), languages=["en"])
+    assert code == 0 and made["marker"] == "" and "::warning title=Test Night::" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("picked", [[], {}, {"episode": "2026-12-22-x"}, PICKED | {"episode": "../up"}, PICKED | {"episode": ""}, PICKED | {"episode": 5},
+                                    PICKED | {"day": "today"}, PICKED | {"languages": "en"}, PICKED | {"topic": []}])
+def test_a_damaged_pick_is_refused(desk, picked, capsys):
+    code, prompts, _ = desk(picked=picked)
+    assert code == 2 and prompts == [] and "not a picked story" in capsys.readouterr().err
+
+
+def test_a_missing_pick_file_is_an_error_not_a_traceback(folder, tmp_path, capsys):
+    args = ["--pick", str(tmp_path / "none.json"), "--root", str(tmp_path), "--made", str(tmp_path / "made.json")]
+    assert main(["write", "--show", str(folder), *args]) == 2 and "can't read" in capsys.readouterr().err
+
+
+def test_a_mistake_in_the_shows_prompt_is_not_the_models(folder, desk):
+    path = folder / "prompts.py"
+    path.write_text(path.read_text(encoding="utf-8") + "\n\ndef script(facts, language, source):\n    raise TypeError('a mistake')\n", encoding="utf-8")
+    with pytest.raises(TypeError, match="a mistake"):
+        desk(english())
+
+
+def test_words_and_free_name(tmp_path):
+    assert write.words({"sections": [{"lines": ["one two"]}, {"lines": ["three", "four"]}]}) == 4 and write.free_name(tmp_path, "a") == "a"
+    assert settings.LANGUAGES == {"en": "English", "zh": "Chinese"}
