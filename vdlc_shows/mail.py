@@ -68,7 +68,8 @@ def send(show: Show, subject: str, body_file: Path, files: list[Path]) -> bool:
             smtp.login(user, password)
             smtp.send_message(email)
     except Exception as error:   # a bad address, port, password or server
-        warning(f"{show.name} mail", f"not sent ({type(error).__name__}: {error}). Check the MAIL_* secrets.")
+        why = f"{type(error).__name__} {getattr(error, 'smtp_code', '')}".strip()   # not its words: they can repeat a secret
+        warning(f"{show.name} mail", f"not sent ({why}). Check the MAIL_* secrets.")
         return False
     print(f"mail: sent, with {len(list(email.iter_attachments()))} attachment(s)")
     return True
