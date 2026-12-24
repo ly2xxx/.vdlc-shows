@@ -123,8 +123,8 @@ def _mail(args: argparse.Namespace) -> int:
 
 def _youtube(args: argparse.Namespace) -> int:
     from . import youtube
-    public, title = youtube.asked(args.comment) if args.comment is not None else (args.public, args.title)
-    text = youtube.publish(settings.load(args.show), args.episode, args.video, public, title)
+    public, again, title = youtube.asked(args.comment) if args.comment is not None else (args.public, args.refilm, args.title)
+    text = youtube.publish(settings.load(args.show), args.episode, args.video, public, again, title)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     say(text)
@@ -176,8 +176,9 @@ def main(argv: list[str] | None = None) -> int:
     post.add_argument("--attach", type=Path, action="append", default=[])
     tube = command("youtube", _youtube, "post an episode's video on the show's YouTube channel, private unless you say so")
     tube.add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json and facts.json")
-    tube.add_argument("--video", type=Path, required=True)
-    tube.add_argument("--comment", help='the reply on the pull request: "/publish", "/publish public", or either with a title')
+    tube.add_argument("--video", type=Path, help="without it, the episode is filmed now, unless it is already there")
+    tube.add_argument("--comment", help='the reply on the pull request: "/publish", then public, refilm and a title, all optional')
+    tube.add_argument("--refilm", action="store_true", help="without --comment: film it again and post that, even when an earlier one is there")
     tube.add_argument("--public", action="store_true", help="without --comment: for everyone to see")
     tube.add_argument("--title", default="", help="without --comment: another title than the script's")
     tube.add_argument("--out", type=Path, help="also write what was done to this file")

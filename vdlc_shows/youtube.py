@@ -3,7 +3,7 @@
 Environment: YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_TOKEN, a refresh token made while the show's own channel was chosen.
 None is ever printed, and neither is the name of a channel that isn't the show's. A video is private until someone asks for it to be public;
 its first comment, with the sources, comes then, because a private video takes no comments. The video carries the episode's name as a tag,
-so asking again finds it instead of posting it twice.
+so asking again finds it instead of posting it twice, unless it is filmed again: YouTube can't replace a video, so that makes a new one.
 
 The requests are those of https://developers.google.com/youtube/data/reference/rest/v3
 """
@@ -188,13 +188,15 @@ class YouTube:
 
 # ---------------------------------------------------------------- the words
 
-def asked(comment: str) -> tuple[bool, str]:
-    """"/publish", "/publish public" or either with a title after it: whether to make it public, and the title."""
+def asked(comment: str) -> tuple[bool, bool, str]:
+    """"/publish", then "public", "refilm" or both, then a title, all optional: whether to make it public, whether to film it again, and the title."""
     words = (comment.strip().splitlines() or [""])[0].split()
     if not words or words[0] != "/publish":
         raise ValueError('the reply must begin with "/publish" or "/publish public"')
-    public = [word.casefold() for word in words[1:2]] == ["public"]
-    return public, " ".join(words[2 if public else 1:])
+    words, wishes = words[1:], set()
+    while words and words[0].casefold() in {"public", "refilm"} - wishes:
+        wishes.add(words.pop(0).casefold())
+    return "public" in wishes, "refilm" in wishes, " ".join(words)
 
 
 def _plain(text: object) -> str:
@@ -222,38 +224,52 @@ def description(script: dict, facts: dict) -> str:
     return text
 
 
-def _picture(show: Show, folder: Path, script: dict) -> bytes:
-    """The episode's cover. Older episodes have none: it is the first scene, as in the script book."""
-    if (folder / "cover.jpg").is_file():
+def _film(show: Show, folder: Path) -> Path:
+    from . import film, voice
+    voice.record(show, folder)
+    return film.make(show, folder)
+
+
+def _picture(show: Show, folder: Path, script: dict, new: bool) -> bytes:
+    """The episode's cover. Older episodes have none, and a new film needs a new one: it is the first scene, as in the script book."""
+    if not new and (folder / "cover.jpg").is_file():
         return (folder / "cover.jpg").read_bytes()
     from . import book, timing
     timing.apply_timing(folder, script)
     return book.jpeg(show.module("stage").Show(script).stills()[0])
 
 
-def publish(show: Show, folder: Path, video: Path, public: bool = False, own: str = "") -> str:
-    """Post the episode, or change the one that is there. Gives what was done, in Markdown."""
+def publish(show: Show, folder: Path, video: Path | None, public: bool = False, again: bool = False, own: str = "") -> str:
+    """Post the episode, or change the one that is there. Without a video, or with `again`, it is filmed now. Gives what was done, in Markdown."""
     script, facts = (json.loads((folder / name).read_text(encoding="utf-8")) for name in ("script.json", "facts.json"))
     if script.get("lang", show.languages[0]) != "en":
         raise ValueError("only English episodes are posted")
-    if not video.is_file() or not video.stat().st_size:
+    if again:
+        video = None
+    if video and not (video.is_file() and video.stat().st_size):
         raise ValueError(f"there is no video {video.name}")
     mark, name, found = f"{show.prefix}-{folder.name}"[:100], title(show, script, own), sources(facts)
     text = description(script, facts)
     youtube = YouTube.sign_in()
     channel, uploads = youtube.channel(show)
     there, notes = youtube.find(uploads, mark), []
-    if there:
+    if there and again:
+        notes.append(f"The earlier copy is still there: [delete it](https://studio.youtube.com/video/{there['id']}/edit) when this one is right.")
+    if there and not again:
         id, already = there["id"], there["status"]["privacyStatus"] == "public"
         if own or (public and not already):
             youtube.change(there, name if own else "", public and not already)
         name, public = name if own else there["snippet"]["title"], public or already
         notes.append("It was already on YouTube, so it wasn't uploaded again.")
     else:
+        new = video is None
+        if new:
+            video = _film(show, folder)
+            notes.append("It was filmed again just now, so watch all of it.")
         snippet = {"title": name, "description": text, "tags": [mark, show.name, show.host, "stand-up comedy", "cartoon"], "categoryId": COMEDY, "defaultLanguage": "en", "defaultAudioLanguage": "en"}
         id = youtube.upload(video, {"snippet": snippet, "status": {"privacyStatus": "public" if public else "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}})
         try:
-            youtube.cover(id, _picture(show, folder, script))
+            youtube.cover(id, _picture(show, folder, script, new))
             notes.append("It has its title, description, cover, “not made for kids” and the AI label.")
         except Exception as error:   # the video is there: a missing cover must not hide that
             notes.append(f"It has no cover yet, so add one in YouTube Studio. {said(error) if isinstance(error, YouTubeError) else type(error).__name__}. YouTube takes covers only from a channel with a confirmed phone number.")

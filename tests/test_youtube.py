@@ -232,7 +232,7 @@ def test_a_failed_upload_is_not_the_episode(tube, folder, episode):
 
 def test_an_episode_without_a_cover_gets_its_first_scene(tube, folder, episode, monkeypatch):
     (episode / "cover.jpg").unlink()
-    monkeypatch.setattr(youtube, "_picture", lambda show, where, script: b"scene" if where == episode else b"")
+    monkeypatch.setattr(youtube, "_picture", lambda show, where, script, new: b"scene" if where == episode and not new else b"")
     assert post(folder, episode) == 0 and tube.covers == {"vid1": b"scene"}
 
 
@@ -252,3 +252,30 @@ def test_the_words_fit_and_only_addresses_are_sources(folder):
     assert len(text) <= 5000 and text.endswith(youtube.MADE_WITH) and "Story 0\n" in text and re.search(r"Story \d+\nhttps://\S+\n\n" + re.escape(youtube.MADE_WITH), text)
     assert youtube.sources({"sources": [{"title": "a", "url": "javascript:x"}, {"title": "", "url": "https://a.example"}]}) == "https://a.example" and youtube.sources({}) == ""
     assert "Sources" not in youtube.description(SCRIPT, {})
+
+
+def test_filmed_again_it_is_a_new_video_and_the_old_one_is_named(tube, folder, episode, monkeypatch, capsys):
+    made = []
+    monkeypatch.setattr(youtube, "_film", lambda show, where: made.append(where) or folder / "v.mp4")
+    monkeypatch.setattr(youtube, "_picture", lambda show, where, script, new: b"new scene" if new else b"old")
+    assert post(folder, episode) == 0 and made == [] and tube.covers == {"vid1": b"old"}
+    tube.sent = b""
+    assert post(folder, episode, "--comment", "/publish refilm A new one") == 0
+    assert made == [episode] and tube.covers["vid2"] == b"new scene" and tube.videos["vid2"]["snippet"]["title"] == "A new one | Test Night" and tube.videos["vid2"]["status"]["privacyStatus"] == "private"
+    text = capsys.readouterr().out
+    assert "video/vid1/edit" in text and "filmed again just now" in text
+
+
+def test_without_a_video_it_is_filmed_only_when_it_is_not_there(tube, folder, episode, monkeypatch):
+    made = []
+    monkeypatch.setattr(youtube, "_film", lambda show, where: made.append(where) or folder / "v.mp4")
+    monkeypatch.setattr(youtube, "_picture", lambda *_: b"scene")
+    words = ["youtube", "--show", str(folder), "--episode", str(episode)]
+    assert main(words) == 0 and made == [episode]
+    assert main([*words, "--public"]) == 0 and made == [episode] and len(tube.videos) == 1 and len(tube.comments) == 1
+
+
+@pytest.mark.parametrize("comment, wish", [("/publish", (False, False, "")), ("/publish public", (True, False, "")), ("/publish refilm", (False, True, "")), ("/publish public refilm Tea time", (True, True, "Tea time")),
+                                           ("/publish Refilm public", (True, True, "")), ("/publish A public tea", (False, False, "A public tea")), ("/publish public public tea", (True, False, "public tea"))])
+def test_what_a_reply_asks_for(comment, wish):
+    assert youtube.asked(comment) == wish
