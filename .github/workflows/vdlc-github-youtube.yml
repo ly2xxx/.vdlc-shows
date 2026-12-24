@@ -1,0 +1,128 @@
+# Posts an episode's English video on the show's YouTube channel, when a person asks for it on the episode's pull request. A show's own workflow calls it
+# (templates/youtube.yml): who may ask and the channel's key stay there.
+#
+# "/publish" uploads the video that the pull request's run made, private. "/publish public" makes it public, or uploads it public when it isn't there yet.
+# Words after either become its title. The video, its script and its facts are the ones of the pull request; only the show's code is the default branch's.
+#
+# It runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
+name: YouTube
+
+on:
+  workflow_call:
+    inputs:
+      show:
+        description: "The show's folder, such as shows/my-show"
+        required: true
+        type: string
+      pull:
+        description: "The number of the episode's pull request; empty: the one with the comment"
+        default: ""
+        type: string
+      public:
+        description: "Without a comment: for everyone to see"
+        default: false
+        type: boolean
+      title:
+        description: "Without a comment: another title than the script's"
+        default: ""
+        type: string
+    secrets:
+      YOUTUBE_CLIENT_ID:
+        required: true
+      YOUTUBE_CLIENT_SECRET:
+        required: true
+      YOUTUBE_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  post:
+    name: Post to YouTube
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read          # the video is a file of another run
+      contents: read
+      pull-requests: write   # the answer
+    env:
+      SHOW: ${{ inputs.show }}
+      REPO: ${{ github.repository }}
+      PULL: ${{ inputs.pull || github.event.issue.number }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Get the repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Get the engine   # at the same commit as this file
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .vdlc-engine
+          persist-credentials: false
+      - name: Prepare the show
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+          tools: "true"   # the fonts, for the cover of an episode that has none
+      - name: Get the episode and its video
+        id: episode
+        env:
+          COMMENT_ID: ${{ github.event.comment.id }}
+        run: |
+          stop() { echo "problem=$1" >> "$GITHUB_OUTPUT"; echo "$1" >&2; exit 1; }
+          case "$PULL" in ''|*[!0-9]*) stop "the pull request must be a number";; esac
+          if [ -n "$COMMENT_ID" ]; then gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true; fi
+          gh api "repos/$REPO/pulls/$PULL" > "$RUNNER_TEMP/pull.json"
+          ref=$(jq -r '.head.ref' "$RUNNER_TEMP/pull.json")
+          if [ "$(jq -r '.head.repo.full_name' "$RUNNER_TEMP/pull.json")" != "$REPO" ] || [[ ! "$ref" =~ ^"$SHOW_PREFIX"/([a-z0-9-]+)-[0-9]+\.[0-9]+$ ]]; then
+            stop "this is not a pull request with an episode of $SHOW_NAME"
+          fi
+          name="${BASH_REMATCH[1]}"; folder="$SHOW/episodes/$name"
+          git fetch -q --depth 1 origin "refs/pull/$PULL/head"
+          git checkout -q FETCH_HEAD -- "$folder" || stop "the pull request has no English episode"
+          run=$(gh api "repos/$REPO/pulls/$PULL/commits?per_page=100" --jq '.[].commit.message' | sed -n "s#^.*Run: https://github.com/$REPO/actions/runs/\([0-9]*\)\$#\1#p" | tail -1)
+          if [ -z "$run" ]; then stop "the pull request doesn't say which run made its video"; fi
+          # the first name is today's; before the engine, a run kept everything in one artifact
+          file=$(gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" | jq -c --arg name "$SHOW_PREFIX-$name" '[.artifacts[] | select(.name == $name + "-video-en" or .name == $name)] | sort_by(.name) | last // empty')
+          if [ -z "$file" ]; then stop "the run that made this episode kept no English video"; fi
+          if [ "$(jq -r .expired <<< "$file")" = true ]; then stop "the video is gone: GitHub keeps it for 30 days"; fi
+          gh api "repos/$REPO/actions/artifacts/$(jq -r .id <<< "$file")/zip" > "$RUNNER_TEMP/video.zip"
+          unzip -p "$RUNNER_TEMP/video.zip" "$SHOW_PREFIX-$name.mp4" > "$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4" || stop "the run that made this episode kept no English video"
+          { echo "folder=$folder"; echo "video=$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4"; } >> "$GITHUB_OUTPUT"
+      - name: Post it
+        id: post
+        env:
+          FOLDER: ${{ steps.episode.outputs.folder }}
+          VIDEO: ${{ steps.episode.outputs.video }}
+          COMMENT: ${{ github.event.comment.body }}
+          PUBLIC: ${{ inputs.public }}
+          TITLE: ${{ inputs.title }}
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
+        run: |
+          if [ -n "$COMMENT" ]; then how=(--comment="$COMMENT"); else how=(--title="$TITLE"); if [ "$PUBLIC" = true ]; then how+=(--public); fi; fi
+          python -m vdlc_shows youtube --show "$SHOW" --episode "$FOLDER" --video "$VIDEO" "${how[@]}" --out "$RUNNER_TEMP/done.md"
+      - name: Answer on the pull request
+        run: gh api "repos/$REPO/issues/$PULL/comments" -F body=@"$RUNNER_TEMP/done.md" > /dev/null
+      - name: Say why it failed
+        if: failure()
+        env:
+          PROBLEM: ${{ steps.episode.outputs.problem || steps.post.outputs.problem }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            printf '### YouTube: it did not work\n\n'
+            printf '%s\n' "${PROBLEM:-It gave no reason: see its log.}" | sed 's/^/    /'   # indented: plain text on GitHub
+            printf '\n[The run](%s)\n' "$RUN_URL"
+          } > "$RUNNER_TEMP/failure.md"
+          cat "$RUNNER_TEMP/failure.md" >> "$GITHUB_STEP_SUMMARY"
+          case "$PULL" in ''|*[!0-9]*) exit 0;; esac
+          gh api "repos/$REPO/issues/$PULL/comments" -F body=@"$RUNNER_TEMP/failure.md" > /dev/null

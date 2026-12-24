@@ -9,6 +9,7 @@
     python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # script.md, the PDF and cover.jpg
     python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out   # what was made, for the pull request, the issue and the run's page
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
+    python -m vdlc_shows youtube --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story --video a-story.mp4   # post it, private
 """
 from __future__ import annotations
 
@@ -35,7 +36,7 @@ def _settings(args: argparse.Namespace) -> int:
     show = settings.load(args.show)
     print(f"SHOW_NAME={' '.join(show.name.split())}\nSHOW_PREFIX={show.prefix}")
     variables = json.loads(os.environ.get("VARIABLES") or "{}")
-    for setting in ("MODEL", "LANGUAGE", "VOICE", *(f"VOICE_{language}" for language in settings.LANGUAGES)):
+    for setting in ("MODEL", "LANGUAGE", "YOUTUBE_CHANNEL", "VOICE", *(f"VOICE_{language}" for language in settings.LANGUAGES)):
         name = show.variable(setting)
         if value := " ".join(str(variables.get(name) or "").split()):
             print(f"{name}={value}")
@@ -120,6 +121,16 @@ def _mail(args: argparse.Namespace) -> int:
     return 0
 
 
+def _youtube(args: argparse.Namespace) -> int:
+    from . import youtube
+    public, title = youtube.asked(args.comment) if args.comment is not None else (args.public, args.title)
+    text = youtube.publish(settings.load(args.show), args.episode, args.video, public, title)
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+    say(text)
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vdlc_shows", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -163,6 +174,13 @@ def main(argv: list[str] | None = None) -> int:
     post.add_argument("--subject", required=True)
     post.add_argument("--body-file", type=Path, required=True)
     post.add_argument("--attach", type=Path, action="append", default=[])
+    tube = command("youtube", _youtube, "post an episode's video on the show's YouTube channel, private unless you say so")
+    tube.add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json and facts.json")
+    tube.add_argument("--video", type=Path, required=True)
+    tube.add_argument("--comment", help='the reply on the pull request: "/publish", "/publish public", or either with a title')
+    tube.add_argument("--public", action="store_true", help="without --comment: for everyone to see")
+    tube.add_argument("--title", default="", help="without --comment: another title than the script's")
+    tube.add_argument("--out", type=Path, help="also write what was done to this file")
     args = parser.parse_args(argv)
     try:
         return args.run(args)

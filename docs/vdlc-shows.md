@@ -15,7 +15,7 @@ It is built in 5 pieces, one SDLC feature each, in order. Each piece builds on t
 - **Tests**: pytest, in `tests/test_<module>.py`, offline: no network, key, mail server or model download. They use the invented show in `tests/fixtures/show`, never a real one. `tests/conftest.py` removes the variables above, and `GITHUB_STEP_SUMMARY`, from every test.
 - **Packages**: `requirements.in` names what the engine uses, `requirements.txt` pins it. A piece adds only what it uses.
 - **Actions** are pinned to a full commit, with the version in a comment.
-- **Never in scope**: 3D hosts, new voices, posting to video sites, the films engine (`ly2xxx/.vdlc-films`), changes to the shows themselves.
+- **Never in scope**: 3D hosts, new voices, posting to video sites (added later, on its own: [Posting to YouTube](../README.md#posting-to-youtube)), the films engine (`ly2xxx/.vdlc-films`), changes to the shows themselves.
 
 ## Facts the plan must not guess
 

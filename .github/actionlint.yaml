@@ -3,3 +3,6 @@ paths:
   .github/workflows/vdlc-github-show.yml:
     ignore:
       - 'property "workflow_(repository|sha)" is not defined in object type'
+  .github/workflows/vdlc-github-youtube.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'

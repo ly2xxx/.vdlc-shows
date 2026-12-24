@@ -27,6 +27,27 @@ To run a show with it:
 3. Add the secret `OLLAMA_API_KEY`, and the `MAIL_…` ones if you want emails.
 4. In the studio repository, under Settings → Actions → General, allow GitHub Actions to create pull requests.
 
+## Posting to YouTube
+
+[`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. It never starts by itself: a person asks for it on the episode's pull request, open or merged.
+
+| Reply | Does |
+| :-- | :-- |
+| `/publish` | Uploads the video, private, with its title, description, sources, cover, "not made for kids" and the AI label |
+| `/publish public` | Makes that video public and puts the sources in its first comment. If it isn't there yet, it is uploaded public |
+| `/publish A title of your own` | The same with another title; also after `public`, and for a video that is already there |
+
+It posts the video that the pull request's own run made, so within the 30 days that GitHub keeps it. A video that this workflow uploaded is found again by a tag with the episode's name, and never uploaded twice; it doesn't know of one you uploaded by hand. The answer, or the reason why it failed, is a comment on the pull request.
+
+To set it up for a show:
+
+1. In a Google Cloud project, turn on the YouTube Data API v3, publish the sign-in screen ("In production", or the key ends after 7 days) and make an OAuth client.
+2. Make a refresh token with the scope `https://www.googleapis.com/auth/youtube.force-ssl`, with the show's channel chosen.
+3. Save the secrets `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET` and one token for each show, such as `YOUTUBE_TOKEN_MY_SHOW`.
+4. Copy [`templates/youtube.yml`](templates/youtube.yml) to `.github/workflows/` and change what its first line says.
+
+A key for another channel posts nothing: the channel's name must have the show's name in it, or the variable `MY_SHOW_YOUTUBE_CHANNEL` must hold its ID.
+
 ## A show
 
 A show is a folder in a studio repository, such as `shows/my-show`. The engine holds nothing of its own about any show.
@@ -125,6 +146,12 @@ python -m vdlc_shows mail --show shows/my-show --subject "Tonight" --body-file r
 sends an email. Without the mail settings, or with wrong ones, it says so and the run goes on.
 
 ```bash
+python -m vdlc_shows youtube --show shows/my-show --episode shows/my-show/episodes/<name> --video my-show-<name>.mp4 --comment "/publish"
+```
+
+posts the episode, as [above](#posting-to-youtube). `--public` and `--title` do the same without a comment, and `--out` also writes the answer to a file.
+
+```bash
 python -m vdlc_shows settings --show shows/my-show
 ```
 
@@ -139,9 +166,11 @@ On GitHub the commands also write to the run: what they made to `GITHUB_STEP_SUM
 | `OLLAMA_API_KEY` | The model that writes. `OLLAMA_HOST` replaces `https://ollama.com` |
 | `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_TO` | Emails, optional. For Gmail the password is an app password. `MAIL_SERVER` and `MAIL_PORT` replace `smtp.gmail.com` and 465 |
 | `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR` | The links in the report, set by the workflow: `owner/name`, the episode's branch or commit, the issue's number, the run's address and the pull request's |
+| `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN` | Posting: the Google project's client, and the refresh token of the show's channel |
 | `VDLC_SHOWS_MODELS` | Another folder for the voice model than `~/.cache/vdlc-shows/kokoro` |
 | `<PREFIX>_MODEL` | Another text model for one show, such as `MY_SHOW_MODEL` |
 | `<PREFIX>_LANGUAGE` | The languages of the day's episode, all, english or chinese, such as `MY_SHOW_LANGUAGE` |
+| `<PREFIX>_YOUTUBE_CHANNEL` | The ID of the show's channel, when its name hasn't the show's name in it |
 | `<PREFIX>_VOICE`, `<PREFIX>_VOICE_<LANGUAGE>` | Another voice, for the show's main language and for its other one, such as `MY_SHOW_VOICE_ZH` |
 
 ## Tests

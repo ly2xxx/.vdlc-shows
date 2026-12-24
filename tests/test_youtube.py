@@ -1,0 +1,254 @@
+"""Posting an episode, with a stand-in for YouTube that keeps the channel's videos and comments."""
+from __future__ import annotations
+
+import email.message
+import io
+import json
+import re
+import urllib.error
+import urllib.parse
+
+import pytest
+from vdlc_shows import settings, youtube
+from vdlc_shows.__main__ import main
+
+SECRETS = {"YOUTUBE_CLIENT_ID": "client-1", "YOUTUBE_CLIENT_SECRET": "hush-secret", "YOUTUBE_TOKEN": "hush-refresh"}
+SCRIPT = {"lang": "en", "title": "The Kettle", "logline": "A kettle <talks> back.", "end_card": ["Would you answer it?", "Comment: yes or no", "Test Night, with Pip"], "segments": []}
+FACTS = {"sources": [{"title": "Kettle talks", "url": "https://news.example/kettle"}, {"title": "Standings", "url": ""}], "sections": []}
+
+
+class Answer(io.BytesIO):
+    def __init__(self, body=None, **headers):
+        super().__init__(json.dumps(body or {}).encode())
+        self.headers = headers
+
+
+def refuse(code, reason="", **headers):
+    message = email.message.Message()
+    for key, value in headers.items():
+        message[key] = value
+    body = {"error": {"message": "hush-secret in long words", "errors": [{"reason": reason}]}} if reason else {}
+    return urllib.error.HTTPError("https://x", code, "no", message, io.BytesIO(json.dumps(body).encode()))
+
+
+class Channel:
+    """YouTube. `fail` holds errors to raise, by the request's name, each once."""
+
+    def __init__(self, name="Test Night with Pip", id="UC1"):
+        self.name, self.id, self.videos, self.comments, self.covers, self.asked, self.fail, self.sent = name, id, {}, [], {}, [], {}, b""
+
+    def __call__(self, request):
+        address = urllib.parse.urlsplit(request.full_url)
+        query, body = dict(urllib.parse.parse_qsl(address.query)), request.data
+        what = f"{request.get_method()} {address.path.rsplit('/v3/')[-1]}"
+        self.asked.append(what)
+        if self.fail.get(what):
+            raise self.fail[what].pop(0)
+        if what == "POST /token":
+            assert dict(urllib.parse.parse_qsl(body.decode())) == {"client_id": "client-1", "client_secret": "hush-secret", "refresh_token": "hush-refresh", "grant_type": "refresh_token"}
+            return Answer({"access_token": "hush-access"})
+        assert request.get_header("Authorization") == "Bearer hush-access"
+        if what == "GET channels":
+            return Answer({"items": [{"id": self.id, "snippet": {"title": self.name}, "contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]})
+        if what == "GET playlistItems":
+            return Answer({"items": [{"contentDetails": {"videoId": id}} for id in self.videos]})
+        if what == "GET videos":
+            return Answer({"items": [{"id": id} | self.videos[id] for id in query["id"].split(",")]})
+        if what == "POST videos":
+            assert query == {"uploadType": "resumable", "part": "snippet,status"}
+            self.about = json.loads(body)
+            return Answer(Location="https://up.example/session")
+        if what == "PUT /session":
+            span = request.get_header("Content-range")
+            if span.startswith("bytes */"):
+                raise refuse(308, **({"Range": f"bytes=0-{len(self.sent) - 1}"} if self.sent else {}))
+            start, end, size = map(int, re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", span).groups())
+            assert start == len(self.sent) and end == size - 1
+            self.sent += body
+            assert len(self.sent) == size
+            id = f"vid{len(self.videos) + 1}"
+            self.videos[id] = self.about
+            return Answer({"id": id})
+        if what == "POST thumbnails/set":
+            self.covers[query["videoId"]] = body
+            return Answer()
+        if what == "PUT videos":
+            new = json.loads(body)
+            self.videos[new.pop("id")] |= new   # what the update leaves out of a part is gone
+            assert query["part"] == ",".join(new)
+            return Answer()
+        if what == "GET commentThreads":
+            return Answer({"items": [{"snippet": {"topLevelComment": {"snippet": {"authorChannelId": {"value": who}}}}} for who, _ in self.comments]})
+        if what == "POST commentThreads":
+            said = json.loads(body)["snippet"]
+            assert self.videos[said["videoId"]]["status"]["privacyStatus"] == "public"
+            self.comments.append((self.id, said["topLevelComment"]["snippet"]["textOriginal"]))
+            return Answer()
+        raise AssertionError(what)
+
+
+@pytest.fixture
+def tube(monkeypatch):
+    channel = Channel()
+    monkeypatch.setattr(youtube, "_open", channel)
+    monkeypatch.setattr(youtube.time, "sleep", lambda seconds: None)
+    for name, value in SECRETS.items():
+        monkeypatch.setenv(name, value)
+    return channel
+
+
+@pytest.fixture
+def episode(folder):
+    out = folder / "episodes/2026-12-22-kettle"
+    out.mkdir(parents=True)
+    (out / "script.json").write_text(json.dumps(SCRIPT))
+    (out / "facts.json").write_text(json.dumps(FACTS))
+    (out / "cover.jpg").write_bytes(b"cover")
+    (folder / "v.mp4").write_bytes(b"0123456789")
+    return out
+
+
+def post(folder, episode, *more):
+    return main(["youtube", "--show", str(folder), "--episode", str(episode), "--video", str(folder / "v.mp4"), *more])
+
+
+def test_it_is_private_until_someone_asks_and_never_there_twice(tube, folder, episode, capsys):
+    assert post(folder, episode, "--comment", "/publish") == 0
+    one = tube.videos["vid1"]
+    assert tube.sent == b"0123456789" and tube.covers == {"vid1": b"cover"} and tube.comments == []
+    assert one["status"] == {"privacyStatus": "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}
+    assert one["snippet"]["title"] == "The Kettle | Test Night" and one["snippet"]["tags"][0] == "test-night-2026-12-22-kettle"
+    assert one["snippet"]["description"] == ("A kettle ‹talks› back.\n\nWould you answer it? Comment: yes or no\n\nSources:\nKettle talks\nhttps://news.example/kettle\n\n" + youtube.MADE_WITH)
+    text = capsys.readouterr().out
+    assert "private: only you can see it" in text and "https://youtu.be/vid1" in text and "/publish public" in text
+
+    assert post(folder, episode, "--comment", "/publish") == 0 and len(tube.videos) == 1 and tube.videos["vid1"]["status"]["privacyStatus"] == "private"
+    before = one["snippet"]
+    assert post(folder, episode, "--comment", "/publish public\r\nthanks") == 0
+    assert len(tube.videos) == 1 and tube.videos["vid1"]["status"] == {"privacyStatus": "public", "selfDeclaredMadeForKids": False} and tube.videos["vid1"]["snippet"] == before
+    assert tube.comments == [("UC1", "Sources:\nKettle talks\nhttps://news.example/kettle")]
+    assert post(folder, episode, "--comment", "/publish public") == 0 and len(tube.comments) == 1
+    assert post(folder, episode, "--comment", "/publish") == 0 and tube.videos["vid1"]["status"]["privacyStatus"] == "public"   # never taken back
+    assert tube.asked.count("POST videos") == 1
+
+
+def test_another_title_first_or_later(tube, folder, episode):
+    assert post(folder, episode, "--comment", "/publish A kettle that talks") == 0 and tube.videos["vid1"]["snippet"]["title"] == "A kettle that talks | Test Night"
+    before = dict(tube.videos["vid1"]["snippet"])
+    assert post(folder, episode, "--comment", "/publish public Tea, <now>") == 0
+    assert tube.videos["vid1"]["snippet"] == before | {"title": "Tea, ‹now› | Test Night"} and tube.videos["vid1"]["status"]["privacyStatus"] == "public"
+
+
+def test_by_hand_it_can_be_public_at_once(tube, folder, episode):
+    assert post(folder, episode, "--public", "--title", "Tea", "--out", str(folder / "done.md")) == 0
+    assert tube.videos["vid1"]["status"]["privacyStatus"] == "public" and len(tube.comments) == 1 and "### On YouTube, public" in (folder / "done.md").read_text()
+
+
+@pytest.mark.parametrize("comment", ["", "publish", "/published", "/publishpublic"])
+def test_other_words_post_nothing(tube, folder, episode, comment, capsys):
+    assert post(folder, episode, "--comment", comment) == 2 and tube.asked == [] and "/publish public" in capsys.readouterr().err
+
+
+def test_another_channels_key_posts_nothing_and_does_not_name_it(tube, folder, episode, monkeypatch, capsys):
+    tube.name = "Somebody Private"
+    assert post(folder, episode) == 2 and tube.videos == {}
+    out = capsys.readouterr()
+    assert "another channel than Test Night's" in out.err and "TEST_NIGHT_YOUTUBE_CHANNEL" in out.err and "Somebody" not in out.err + out.out
+    monkeypatch.setenv("TEST_NIGHT_YOUTUBE_CHANNEL", "UC1")
+    assert post(folder, episode) == 0 and len(tube.videos) == 1
+    tube.name = "Test Night"
+    monkeypatch.setenv("TEST_NIGHT_YOUTUBE_CHANNEL", "UC2")
+    assert post(folder, episode) == 2
+
+
+@pytest.mark.parametrize("name", list(SECRETS))
+def test_a_missing_secret_is_named(tube, folder, episode, monkeypatch, name, capsys):
+    monkeypatch.setenv(name, " ")
+    assert post(folder, episode) == 2 and tube.asked == [] and f"{name} not set" in capsys.readouterr().err
+
+
+def test_a_key_that_ended_says_what_to_do_and_no_secret(tube, folder, episode, capsys):
+    error = refuse(400)
+    error.fp = error.file = io.BytesIO(b'{"error": "invalid_grant", "error_description": "hush-refresh"}')
+    error.read = error.fp.read
+    tube.fail["POST /token"] = [error]
+    assert post(folder, episode) == 2
+    out = capsys.readouterr()
+    assert "make a new refresh token" in out.err and "hush" not in out.err + out.out
+
+
+def test_a_refusal_gives_its_reason_and_not_its_words(tube, folder, episode, capsys):
+    tube.fail["POST videos"] = [refuse(403, "somethingNew")]
+    assert post(folder, episode) == 2
+    out = capsys.readouterr()
+    assert "YouTube didn't take the video: somethingNew" in out.err and "hush" not in out.err + out.out
+
+
+def test_a_broken_upload_goes_on_where_it_stopped(tube, folder, episode):
+    def half(*_):
+        tube.sent = b"01234"
+        return ConnectionResetError()
+    real = tube.__call__
+
+    def opened(request):
+        if request.data == b"0123456789" and not tube.sent:
+            raise half()
+        return real(request)
+    youtube._open, before = opened, youtube._open
+    try:
+        assert post(folder, episode) == 0
+    finally:
+        youtube._open = before
+    assert tube.sent == b"0123456789" and len(tube.videos) == 1
+
+
+def test_an_upload_that_never_arrives_is_an_error(tube, folder, episode, capsys):
+    tube.fail["PUT /session"] = [refuse(503) for _ in range(9)]
+    assert post(folder, episode) == 2 and tube.videos == {} and "didn't take the video: HTTP 503" in capsys.readouterr().err
+
+
+def test_a_refused_cover_or_comment_is_told_and_the_video_stays(tube, folder, episode, capsys):
+    tube.fail["POST thumbnails/set"] = [refuse(403, "forbidden")]
+    tube.fail["POST commentThreads"] = [refuse(403, "commentsDisabled") for _ in range(9)]
+    assert post(folder, episode, "--public") == 0 and len(tube.videos) == 1 and tube.comments == []
+    text = capsys.readouterr().out
+    assert "It has no cover yet" in text and "but not in a comment" in text
+
+
+def test_a_comment_waits_for_a_video_that_is_only_just_public(tube, folder, episode):
+    tube.fail["GET commentThreads"] = [refuse(404, "videoNotFound")]
+    assert post(folder, episode, "--public") == 0 and len(tube.comments) == 1
+
+
+def test_a_channel_without_videos_has_no_list(tube, folder, episode):
+    tube.fail["GET playlistItems"] = [refuse(404, "playlistNotFound")]
+    assert post(folder, episode) == 0 and len(tube.videos) == 1
+
+
+def test_a_failed_upload_is_not_the_episode(tube, folder, episode):
+    tube.videos["old"] = {"snippet": {"title": "x", "tags": ["test-night-2026-12-22-kettle"]}, "status": {"uploadStatus": "failed", "privacyStatus": "private"}}
+    assert post(folder, episode) == 0 and "vid2" in tube.videos
+
+
+def test_an_episode_without_a_cover_gets_its_first_scene(tube, folder, episode, monkeypatch):
+    (episode / "cover.jpg").unlink()
+    monkeypatch.setattr(youtube, "_picture", lambda show, where, script: b"scene" if where == episode else b"")
+    assert post(folder, episode) == 0 and tube.covers == {"vid1": b"scene"}
+
+
+def test_only_english_and_only_a_real_video(tube, folder, episode, capsys):
+    (folder / "v.mp4").write_bytes(b"")
+    assert post(folder, episode) == 2 and "there is no video" in capsys.readouterr().err
+    (episode / "script.json").write_text(json.dumps(SCRIPT | {"lang": "zh"}))
+    assert post(folder, episode) == 2 and "only English" in capsys.readouterr().err and tube.asked == []
+
+
+def test_the_words_fit_and_only_addresses_are_sources(folder):
+    show = settings.load(folder)
+    long = youtube.title(show, SCRIPT, "word " * 60)
+    assert len(long) <= 100 and long.endswith("… | Test Night")
+    many = {"sources": [{"title": f"Story {n}", "url": f"https://news.example/{n}/" + "x" * 90} for n in range(80)]}
+    text = youtube.description(SCRIPT, many)
+    assert len(text) <= 5000 and text.endswith(youtube.MADE_WITH) and "Story 0\n" in text and re.search(r"Story \d+\nhttps://\S+\n\n" + re.escape(youtube.MADE_WITH), text)
+    assert youtube.sources({"sources": [{"title": "a", "url": "javascript:x"}, {"title": "", "url": "https://a.example"}]}) == "https://a.example" and youtube.sources({}) == ""
+    assert "Sources" not in youtube.description(SCRIPT, {})

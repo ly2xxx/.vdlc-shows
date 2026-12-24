@@ -1,0 +1,59 @@
+# My Show on YouTube: copy this file to .github/workflows/my-show-youtube.yml in your repository, then change every "my-show", "My Show" and "MY_SHOW", the folder and COMMIT.
+#
+# On an episode's pull request, open or merged, reply "/publish" to upload its English video, private. Watch it, then reply "/publish public".
+# Words after either become the title: "/publish A kettle that talks back". Or Run workflow with the pull request's number.
+#
+# Secrets: YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET, from your Google project, and YOUTUBE_TOKEN_MY_SHOW, a refresh token for this show's channel.
+# Optional variable: MY_SHOW_YOUTUBE_CHANNEL, the channel's ID, when the channel's name hasn't the show's name in it.
+name: My Show on YouTube
+
+run-name: "My Show on YouTube · #${{ github.event.issue.number || inputs.pull }}"
+
+on:
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: "The number of the episode's pull request"
+        required: true
+        type: string
+      public:
+        description: "For everyone to see (off: private)"
+        default: false
+        type: boolean
+      title:
+        description: "Another title than the script's"
+        default: ""
+        type: string
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+jobs:
+  youtube:
+    name: My Show
+    # a comment counts only on this show's pull requests, as a /publish, from someone who may write here
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request &&
+       startsWith(github.event.issue.title, 'My Show: ') &&
+       startsWith(github.event.comment.body, '/publish') &&
+       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
+    concurrency:   # one at a time for each episode, so that it is never uploaded twice
+      group: my-show-youtube-${{ github.event.issue.number || inputs.pull }}
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    uses: ly2xxx/.vdlc-shows/.github/workflows/vdlc-github-youtube.yml@COMMIT   # the engine's full commit id: a change there reaches the show only when you change this
+    with:
+      show: shows/my-show
+      pull: ${{ inputs.pull }}
+      public: ${{ inputs.public || false }}
+      title: ${{ inputs.title }}
+    secrets:
+      YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+      YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+      YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN_MY_SHOW }}
