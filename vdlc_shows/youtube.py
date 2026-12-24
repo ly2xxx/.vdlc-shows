@@ -31,7 +31,7 @@ TRIES, WAIT = 4, 5   # seconds, longer after each try
 HINTS = {
     "invalid_grant": "the channel's key has expired or was cancelled: make a new refresh token and save it again",
     "invalid_client": "the client ID or the client secret is wrong",
-    "unauthorized_client": "the refresh token was made with another client ID",
+    "unauthorized_client": "the refresh token was made with another client ID than YOUTUBE_CLIENT_ID: make it again with your own (in the OAuth Playground: the gear, Use your own OAuth credentials)",
     "accessNotConfigured": "turn on the YouTube Data API v3 in the Google project",
     "insufficientPermissions": "the key may not do this: make it again with the scope youtube.force-ssl",
     "uploadLimitExceeded": "the channel has reached its uploads for today: try again tomorrow",
