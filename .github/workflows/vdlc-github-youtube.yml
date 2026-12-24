@@ -1,5 +1,6 @@
 # Posts an episode's English video on the show's YouTube channel, when a person asks for it on the episode's pull request. A show's own workflow calls it
-# (templates/youtube.yml): who may ask and the channel's key stay there.
+# (templates/youtube.yml): who may ask and the channel's key stay there. The daily run can call it too, with the pull request it just opened (templates/show.yml):
+# that uploads the video private, and a person still says when it is public.
 #
 # "/publish" uploads the video that the pull request's run made, private. "/publish public" makes it public, or uploads it public when it isn't there yet.
 # "/publish refilm" records and films the episode again with today's code, and uploads that. Words after any of these become its title.
@@ -64,6 +65,7 @@ jobs:
       SHOW: ${{ inputs.show }}
       REPO: ${{ github.repository }}
       PULL: ${{ inputs.pull || github.event.issue.number }}
+      COMMENT: ${{ inputs.pull == '' && github.event.comment.body || '' }}   # with a pull request given, a comment is another workflow's, such as "/pick 2"
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Get the repository
@@ -84,8 +86,7 @@ jobs:
       - name: Get the episode and its video
         id: episode
         env:
-          COMMENT_ID: ${{ github.event.comment.id }}
-          COMMENT: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ inputs.pull == '' && github.event.comment.id || '' }}
           EPISODE: ${{ inputs.episode }}
           REFILM: ${{ inputs.refilm }}
         run: |
@@ -129,7 +130,6 @@ jobs:
         env:
           FOLDER: ${{ steps.episode.outputs.folder }}
           VIDEO: ${{ steps.episode.outputs.video }}
-          COMMENT: ${{ github.event.comment.body }}
           PUBLIC: ${{ inputs.public }}
           REFILM: ${{ inputs.refilm }}
           TITLE: ${{ inputs.title }}

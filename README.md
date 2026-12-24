@@ -29,7 +29,7 @@ To run a show with it:
 
 ## Posting to YouTube
 
-[`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. It never starts by itself: a person asks for it on the episode's pull request, open or merged.
+[`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. A person asks for it on the episode's pull request, open or merged. The daily run can also upload each new episode by itself, always private: the last lines of [`templates/show.yml`](templates/show.yml) do that. Only a person makes a video public.
 
 | Reply | Does |
 | :-- | :-- |

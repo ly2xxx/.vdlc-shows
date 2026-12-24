@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 from actions import Expression, fill, load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -161,3 +162,29 @@ def test_an_episode_without_a_pull_request_goes_by_its_name(studio):
 def test_a_pull_request_is_a_number(studio):
     code, out = find(studio, PULL="7; ls")
     assert code != 0 and "must be a number" in out["problem"]
+
+
+def daily():
+    """templates/show.yml with its YouTube job switched on, as its comment says."""
+    head, _, rest = (ROOT / "templates/show.yml").read_text(encoding="utf-8").partition("  # youtube:\n")
+    return yaml.safe_load(head + "  youtube:\n" + re.sub(r"^  # ", "  ", rest, flags=re.M))["jobs"]
+
+
+@pytest.mark.parametrize("pull, wanted", [("8", True), ("", False)])
+def test_the_daily_run_uploads_its_english_video_private(pull, wanted):
+    job = daily()["youtube"]
+    here = {"status": "success", "needs": {"show": {"result": "failure", "outputs": {"pull": pull}}}, "github": {"event": {}}}   # a book that failed fails the show, not this
+    assert job["needs"] == "show" and fill(job["if"], here) == wanted
+    assert (job["uses"], job["permissions"], job["secrets"]) == (CALL["uses"], CALL["permissions"], CALL["secrets"])
+    assert {key: fill(value, here) for key, value in job["with"].items()} == {"show": "shows/my-show", "pull": pull, "public": False}
+    if wanted:
+        assert fill(job["concurrency"]["group"], here) == fill(CALL["concurrency"]["group"], {"github": {"event": {"issue": {"number": 8}}}, "inputs": {}})
+
+
+def test_a_pick_is_never_read_as_a_wish_for_youtube():
+    """The daily workflow also runs for "/pick 2 public": with a pull request given, that comment says nothing here."""
+    github = {"event": {"issue": {"number": 7}, "comment": {"id": 3, "body": "/pick 2 public"}}}
+    words = [JOB["env"]["PULL"], JOB["env"]["COMMENT"], STEPS["Get the episode and its video"]["env"]["COMMENT_ID"]]
+    assert [fill(word, {"github": github, "inputs": {"pull": "8"}}) for word in words] == ["8", "", ""]
+    assert [fill(word, {"github": github, "inputs": {"pull": ""}}) for word in words] == [7, "/pick 2 public", 3]
+    assert FILE.read_text(encoding="utf-8").count("github.event.comment.body") == 1
