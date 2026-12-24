@@ -1,21 +1,30 @@
 # My Show on YouTube: copy this file to .github/workflows/my-show-youtube.yml in your repository, then change every "my-show", "My Show" and "MY_SHOW", the folder and COMMIT.
 #
 # On an episode's pull request, open or merged, reply "/publish" to upload its English video, private. Watch it, then reply "/publish public".
-# Words after either become the title: "/publish A kettle that talks back". Or Run workflow with the pull request's number.
+# Words after either become the title: "/publish A kettle that talks back". "/publish refilm" films the episode again with today's code first.
+# For an episode without a pull request of its own, Run workflow with its folder name: it is filmed on the spot.
 #
 # Secrets: YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET, from your Google project, and YOUTUBE_TOKEN_MY_SHOW, a refresh token for this show's channel.
 # Optional variable: MY_SHOW_YOUTUBE_CHANNEL, the channel's ID, when the channel's name hasn't the show's name in it.
 name: My Show on YouTube
 
-run-name: "My Show on YouTube · #${{ github.event.issue.number || inputs.pull }}"
+run-name: "My Show on YouTube · ${{ github.event.issue.number || inputs.pull || inputs.episode }}"
 
 on:
   workflow_dispatch:
     inputs:
       pull:
         description: "The number of the episode's pull request"
-        required: true
+        default: ""
         type: string
+      episode:
+        description: "Or the episode's folder name, such as 2026-12-22-a-story, to film and post it"
+        default: ""
+        type: string
+      refilm:
+        description: "Film it again, even when it is already on YouTube"
+        default: false
+        type: boolean
       public:
         description: "For everyone to see (off: private)"
         default: false
@@ -41,7 +50,7 @@ jobs:
        startsWith(github.event.comment.body, '/publish') &&
        contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.comment.author_association))
     concurrency:   # one at a time for each episode, so that it is never uploaded twice
-      group: my-show-youtube-${{ github.event.issue.number || inputs.pull }}
+      group: my-show-youtube-${{ github.event.issue.number || inputs.pull || inputs.episode }}
       cancel-in-progress: false
     permissions:
       actions: read
@@ -51,6 +60,8 @@ jobs:
     with:
       show: shows/my-show
       pull: ${{ inputs.pull }}
+      episode: ${{ inputs.episode }}
+      refilm: ${{ inputs.refilm || false }}
       public: ${{ inputs.public || false }}
       title: ${{ inputs.title }}
     secrets:

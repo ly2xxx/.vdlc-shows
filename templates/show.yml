@@ -69,3 +69,26 @@ jobs:
       MAIL_PASSWORD: ${{ secrets.MAIL_PASSWORD }}
       MAIL_TO: ${{ secrets.MAIL_TO }}
       MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
+
+  # For a show with its own YouTube channel, set up as templates/youtube.yml says: take the "# " off these lines, and each episode's English video is
+  # uploaded by itself, private. Watch it, then reply "/publish public" on the pull request. If it fails, the pull request says why, and the episode is not harmed.
+  # youtube:
+  #   name: My Show on YouTube
+  #   needs: show
+  #   if: ${{ !cancelled() && needs.show.outputs.pull != '' }}
+  #   concurrency:   # the same as in my-show-youtube.yml, so that it is never uploaded twice
+  #     group: my-show-youtube-${{ needs.show.outputs.pull }}
+  #     cancel-in-progress: false
+  #   permissions:
+  #     actions: read
+  #     contents: read
+  #     pull-requests: write
+  #   uses: ly2xxx/.vdlc-shows/.github/workflows/vdlc-github-youtube.yml@COMMIT
+  #   with:
+  #     show: shows/my-show
+  #     pull: ${{ needs.show.outputs.pull }}
+  #     public: false   # a person decides that
+  #   secrets:
+  #     YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+  #     YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+  #     YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN_MY_SHOW }}

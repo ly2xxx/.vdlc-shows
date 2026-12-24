@@ -220,3 +220,9 @@ def test_each_secret_reaches_only_the_steps_that_use_it(runs):
             assert "hunter2" not in env.values() or step in ("Email the stories", "Email the episode")
             assert "OTHER" not in env, (job, step)   # another show's variable
     assert "a-model: Pick stories" in runs["daily"].told("model.txt")
+
+
+def test_the_pull_request_is_handed_on_only_with_an_english_video(runs):
+    given = {name: run.run.outputs.get("publish", {}).get("pull") for name, run in runs.items()}
+    assert given["daily"] == given["pick"] == "8" and given["trouble"] is given["one language"] is given["by hand"] is given["no script"] is None
+    assert runs["daily"].run.flow["on"]["workflow_call"]["outputs"]["pull"]["value"] == "${{ jobs.publish.outputs.pull }}"

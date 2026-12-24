@@ -9,6 +9,7 @@ import zipfile
 from pathlib import Path
 
 import pytest
+import yaml
 from actions import Expression, fill, load
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,7 +56,7 @@ def test_only_one_step_has_the_keys_and_no_script_holds_outside_text():
     assert [name for name, step in STEPS.items() if "secrets." in str(step)] == ["Post it"]
     assert not any("${{" in step.get("run", "") for step in JOB["steps"])
     pins = set(re.findall(r"uses: (actions/.*)", FILE.read_text(encoding="utf-8")))
-    assert pins == {"actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0"} and STEPS["Say why it failed"]["if"] == "failure()"
+    assert pins == {"actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0", "actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0"} and STEPS["Say why it failed"]["if"] == "failure()"
 
 
 def git(where, *words):
@@ -130,6 +131,60 @@ def test_what_it_cannot_post_it_explains(studio, change, said):
     assert code != 0 and said in out["problem"] and "video" not in out
 
 
+@pytest.mark.parametrize("env", [{"COMMENT": "/publish refilm"}, {"COMMENT": "/publish public refilm Tea\r\nrefilm"}, {"COMMENT": "/publish refilm public"}, {"REFILM": "true"}])
+def test_filming_again_needs_no_video(studio, env):
+    artifacts(studio / "gh")
+    assert find(studio, **env) == (0, {"folder": f"shows/my/episodes/{NAME}", "film": "true"})
+
+
+@pytest.mark.parametrize("comment", ["/publish", "/publish A refilm of tea", "/publish\nrefilm", "/publish refilmed"])
+def test_other_replies_do_not_film(studio, comment):
+    assert "film" not in find(studio, COMMENT=comment)[1]
+
+
+def test_a_merged_episode_is_the_default_branchs(studio):
+    here = studio / "work/shows/my/episodes" / NAME
+    here.mkdir(parents=True)
+    (here / "script.json").write_text("corrected")
+    assert find(studio)[0] == 0 and (here / "script.json").read_text() == "corrected"
+
+
+def test_an_episode_without_a_pull_request_goes_by_its_name(studio):
+    here = studio / "work/shows/my/episodes/2026-12-20-tea"
+    here.mkdir(parents=True)
+    (here / "script.json").write_text("{}")
+    assert find(studio, PULL="", EPISODE="2026-12-20-tea", COMMENT_ID="") == (0, {"folder": "shows/my/episodes/2026-12-20-tea", "film": "true"})
+    for name in ("", "2026-12-20-none", "../../my", "2026-12-20-tea/.."):
+        code, out = find(studio, PULL="", EPISODE=name, COMMENT_ID="")
+        assert code != 0 and "folder name" in out["problem"]
+
+
 def test_a_pull_request_is_a_number(studio):
     code, out = find(studio, PULL="7; ls")
     assert code != 0 and "must be a number" in out["problem"]
+
+
+def daily():
+    """templates/show.yml with its YouTube job switched on, as its comment says."""
+    head, _, rest = (ROOT / "templates/show.yml").read_text(encoding="utf-8").partition("  # youtube:\n")
+    return yaml.safe_load(head + "  youtube:\n" + re.sub(r"^  # ", "  ", rest, flags=re.M))["jobs"]
+
+
+@pytest.mark.parametrize("pull, wanted", [("8", True), ("", False)])
+def test_the_daily_run_uploads_its_english_video_private(pull, wanted):
+    job = daily()["youtube"]
+    here = {"status": "success", "needs": {"show": {"result": "failure", "outputs": {"pull": pull}}}, "github": {"event": {}}}   # a book that failed fails the show, not this
+    assert job["needs"] == "show" and fill(job["if"], here) == wanted
+    assert (job["uses"], job["permissions"], job["secrets"]) == (CALL["uses"], CALL["permissions"], CALL["secrets"])
+    assert {key: fill(value, here) for key, value in job["with"].items()} == {"show": "shows/my-show", "pull": pull, "public": False}
+    if wanted:
+        assert fill(job["concurrency"]["group"], here) == fill(CALL["concurrency"]["group"], {"github": {"event": {"issue": {"number": 8}}}, "inputs": {}})
+
+
+def test_a_pick_is_never_read_as_a_wish_for_youtube():
+    """The daily workflow also runs for "/pick 2 public": with a pull request given, that comment says nothing here."""
+    github = {"event": {"issue": {"number": 7}, "comment": {"id": 3, "body": "/pick 2 public"}}}
+    words = [JOB["env"]["PULL"], JOB["env"]["COMMENT"], STEPS["Get the episode and its video"]["env"]["COMMENT_ID"]]
+    assert [fill(word, {"github": github, "inputs": {"pull": "8"}}) for word in words] == ["8", "", ""]
+    assert [fill(word, {"github": github, "inputs": {"pull": ""}}) for word in words] == [7, "/pick 2 public", 3]
+    assert FILE.read_text(encoding="utf-8").count("github.event.comment.body") == 1

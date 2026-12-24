@@ -1,8 +1,11 @@
 # Posts an episode's English video on the show's YouTube channel, when a person asks for it on the episode's pull request. A show's own workflow calls it
-# (templates/youtube.yml): who may ask and the channel's key stay there.
+# (templates/youtube.yml): who may ask and the channel's key stay there. The daily run can call it too, with the pull request it just opened (templates/show.yml):
+# that uploads the video private, and a person still says when it is public.
 #
 # "/publish" uploads the video that the pull request's run made, private. "/publish public" makes it public, or uploads it public when it isn't there yet.
-# Words after either become its title. The video, its script and its facts are the ones of the pull request; only the show's code is the default branch's.
+# "/publish refilm" records and films the episode again with today's code, and uploads that. Words after any of these become its title.
+# An episode without a pull request of its own is posted by its name, with Run workflow: it is filmed on the spot, and the run's page has the answer.
+# The script and the facts are the default branch's once the episode is there, before that the pull request's; the code is always the default branch's.
 #
 # It runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
 name: YouTube
@@ -18,6 +21,14 @@ on:
         description: "The number of the episode's pull request; empty: the one with the comment"
         default: ""
         type: string
+      episode:
+        description: "Without a pull request: the episode's folder name on the default branch, such as 2026-12-22-a-story; it is filmed now"
+        default: ""
+        type: string
+      refilm:
+        description: "Without a comment: film it again, even when an earlier video is there"
+        default: false
+        type: boolean
       public:
         description: "Without a comment: for everyone to see"
         default: false
@@ -45,7 +56,7 @@ jobs:
   post:
     name: Post to YouTube
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       actions: read          # the video is a file of another run
       contents: read
@@ -54,6 +65,7 @@ jobs:
       SHOW: ${{ inputs.show }}
       REPO: ${{ github.repository }}
       PULL: ${{ inputs.pull || github.event.issue.number }}
+      COMMENT: ${{ inputs.pull == '' && github.event.comment.body || '' }}   # with a pull request given, a comment is another workflow's, such as "/pick 2"
       GH_TOKEN: ${{ github.token }}
     steps:
       - name: Get the repository
@@ -70,13 +82,20 @@ jobs:
         with:
           show: ${{ inputs.show }}
           variables: ${{ toJSON(vars) }}
-          tools: "true"   # the fonts, for the cover of an episode that has none
+          tools: "true"   # for the cover of an episode that has none, and to film
       - name: Get the episode and its video
         id: episode
         env:
-          COMMENT_ID: ${{ github.event.comment.id }}
+          COMMENT_ID: ${{ inputs.pull == '' && github.event.comment.id || '' }}
+          EPISODE: ${{ inputs.episode }}
+          REFILM: ${{ inputs.refilm }}
         run: |
           stop() { echo "problem=$1" >> "$GITHUB_OUTPUT"; echo "$1" >&2; exit 1; }
+          if [ -z "$PULL" ]; then
+            if [[ ! "$EPISODE" =~ ^[a-z0-9-]+$ ]] || [ ! -f "$SHOW/episodes/$EPISODE/script.json" ]; then stop "give a pull request's number, or the folder name of an episode of $SHOW_NAME"; fi
+            { echo "folder=$SHOW/episodes/$EPISODE"; echo "film=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           case "$PULL" in ''|*[!0-9]*) stop "the pull request must be a number";; esac
           if [ -n "$COMMENT_ID" ]; then gh api "repos/$REPO/issues/comments/$COMMENT_ID/reactions" -f content=eyes > /dev/null || true; fi
           gh api "repos/$REPO/pulls/$PULL" > "$RUNNER_TEMP/pull.json"
@@ -85,32 +104,50 @@ jobs:
             stop "this is not a pull request with an episode of $SHOW_NAME"
           fi
           name="${BASH_REMATCH[1]}"; folder="$SHOW/episodes/$name"
-          git fetch -q --depth 1 origin "refs/pull/$PULL/head"
-          git checkout -q FETCH_HEAD -- "$folder" || stop "the pull request has no English episode"
+          if [ ! -f "$folder/script.json" ]; then   # not merged yet
+            git fetch -q --depth 1 origin "refs/pull/$PULL/head"
+            git checkout -q FETCH_HEAD -- "$folder" || stop "the pull request has no English episode"
+          fi
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
+          if [ "$REFILM" = true ] || [[ "${COMMENT%%$'\n'*}" =~ ^/publish[[:space:]]+(public[[:space:]]+)?refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
           run=$(gh api "repos/$REPO/pulls/$PULL/commits?per_page=100" --jq '.[].commit.message' | sed -n "s#^.*Run: https://github.com/$REPO/actions/runs/\([0-9]*\)\$#\1#p" | tail -1)
           if [ -z "$run" ]; then stop "the pull request doesn't say which run made its video"; fi
           # the first name is today's; before the engine, a run kept everything in one artifact
           file=$(gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" | jq -c --arg name "$SHOW_PREFIX-$name" '[.artifacts[] | select(.name == $name + "-video-en" or .name == $name)] | sort_by(.name) | last // empty')
           if [ -z "$file" ]; then stop "the run that made this episode kept no English video"; fi
-          if [ "$(jq -r .expired <<< "$file")" = true ]; then stop "the video is gone: GitHub keeps it for 30 days"; fi
+          if [ "$(jq -r .expired <<< "$file")" = true ]; then stop "the video is gone: GitHub keeps it for 30 days. Reply \"/publish refilm\" to film it again"; fi
           gh api "repos/$REPO/actions/artifacts/$(jq -r .id <<< "$file")/zip" > "$RUNNER_TEMP/video.zip"
           unzip -p "$RUNNER_TEMP/video.zip" "$SHOW_PREFIX-$name.mp4" > "$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4" || stop "the run that made this episode kept no English video"
-          { echo "folder=$folder"; echo "video=$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4"; } >> "$GITHUB_OUTPUT"
+          echo "video=$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4" >> "$GITHUB_OUTPUT"
+      - name: Get the voice model
+        if: steps.episode.outputs.film == 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/vdlc-shows/kokoro
+          key: vdlc-shows-kokoro-v1.0
       - name: Post it
         id: post
         env:
           FOLDER: ${{ steps.episode.outputs.folder }}
           VIDEO: ${{ steps.episode.outputs.video }}
-          COMMENT: ${{ github.event.comment.body }}
           PUBLIC: ${{ inputs.public }}
+          REFILM: ${{ inputs.refilm }}
           TITLE: ${{ inputs.title }}
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
           YOUTUBE_TOKEN: ${{ secrets.YOUTUBE_TOKEN }}
         run: |
-          if [ -n "$COMMENT" ]; then how=(--comment="$COMMENT"); else how=(--title="$TITLE"); if [ "$PUBLIC" = true ]; then how+=(--public); fi; fi
-          python -m vdlc_shows youtube --show "$SHOW" --episode "$FOLDER" --video "$VIDEO" "${how[@]}" --out "$RUNNER_TEMP/done.md"
+          if [ -n "$COMMENT" ]; then
+            how=(--comment="$COMMENT")
+          else
+            how=(--title="$TITLE")
+            if [ "$PUBLIC" = true ]; then how+=(--public); fi
+            if [ "$REFILM" = true ]; then how+=(--refilm); fi
+          fi
+          if [ -n "$VIDEO" ]; then how+=(--video "$VIDEO"); fi
+          python -m vdlc_shows youtube --show "$SHOW" --episode "$FOLDER" "${how[@]}" --out "$RUNNER_TEMP/done.md"
       - name: Answer on the pull request
+        if: env.PULL != ''
         run: gh api "repos/$REPO/issues/$PULL/comments" -F body=@"$RUNNER_TEMP/done.md" > /dev/null
       - name: Say why it failed
         if: failure()

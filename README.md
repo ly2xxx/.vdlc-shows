@@ -29,15 +29,18 @@ To run a show with it:
 
 ## Posting to YouTube
 
-[`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. It never starts by itself: a person asks for it on the episode's pull request, open or merged.
+[`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. A person asks for it on the episode's pull request, open or merged. The daily run can also upload each new episode by itself, always private: the last lines of [`templates/show.yml`](templates/show.yml) do that. Only a person makes a video public.
 
 | Reply | Does |
 | :-- | :-- |
 | `/publish` | Uploads the video, private, with its title, description, sources, cover, "not made for kids" and the AI label |
 | `/publish public` | Makes that video public and puts the sources in its first comment. If it isn't there yet, it is uploaded public |
 | `/publish A title of your own` | The same with another title; also after `public`, and for a video that is already there |
+| `/publish refilm` | Records and films the episode again with today's code and script, and uploads that. YouTube can't replace a video, so an earlier copy stays until you delete it |
 
-It posts the video that the pull request's own run made, so within the 30 days that GitHub keeps it. A video that this workflow uploaded is found again by a tag with the episode's name, and never uploaded twice; it doesn't know of one you uploaded by hand. The answer, or the reason why it failed, is a comment on the pull request.
+An episode without a pull request of its own is posted with **Run workflow**, by its folder name: it is filmed on the spot, and the run's page has the answer.
+
+Without `refilm` it posts the video that the pull request's own run made, so within the 30 days that GitHub keeps it. A video that this workflow uploaded is found again by a tag with the episode's name, and never uploaded twice; it doesn't know of one you uploaded by hand. The answer, or the reason why it failed, is a comment on the pull request.
 
 To set it up for a show:
 
@@ -149,7 +152,7 @@ sends an email. Without the mail settings, or with wrong ones, it says so and th
 python -m vdlc_shows youtube --show shows/my-show --episode shows/my-show/episodes/<name> --video my-show-<name>.mp4 --comment "/publish"
 ```
 
-posts the episode, as [above](#posting-to-youtube). `--public` and `--title` do the same without a comment, and `--out` also writes the answer to a file.
+posts the episode, as [above](#posting-to-youtube). Without `--video` it is recorded and filmed first. `--public`, `--refilm` and `--title` do the same without a comment, and `--out` also writes the answer to a file.
 
 ```bash
 python -m vdlc_shows settings --show shows/my-show

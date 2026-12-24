@@ -31,6 +31,10 @@ on:
         description: "With issue: how to steer the jokes"
         default: ""
         type: string
+    outputs:
+      pull:
+        description: "The number of the pull request, when it has an English video to post; else empty"
+        value: ${{ jobs.publish.outputs.pull }}
     secrets:
       OLLAMA_API_KEY:
         required: true
@@ -460,6 +464,8 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       ISSUE: ${{ needs.find.outputs.issue || github.event.issue.number || inputs.issue }}
+    outputs:
+      pull: ${{ steps.pr.outputs.pull }}
     steps:
       - name: Get the repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -503,6 +509,7 @@ jobs:
           url=$(gh api "repos/$REPO/pulls" -f title="$SHOW_NAME: $title" -f head="$REF" -f base="$base" -F body=@out/pr.md --jq .html_url) \
             || { url="https://github.com/$REPO/compare/$base...$REF"; echo "::warning title=$SHOW_NAME::Actions may not open pull requests here (Settings → Actions → General); open it from $url"; }
           { echo "url=$url"; echo "branch=$REF"; echo "title=$title"; } >> "$GITHUB_OUTPUT"
+          if [ -f links/en.json ] && [[ "$url" =~ /pull/([0-9]+)$ ]]; then echo "pull=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"; fi
       - name: Show what was made
         env:
           PR: ${{ steps.pr.outputs.url }}
