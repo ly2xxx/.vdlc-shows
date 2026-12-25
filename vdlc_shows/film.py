@@ -25,6 +25,20 @@ def mouth(voice: np.ndarray, frames: int) -> list[bool]:
     return [bool(x) for x in is_open & ~(held & (np.arange(frames) % 5 == 0))]
 
 
+def openness(voice: np.ndarray, frames: int) -> list[float]:
+    """How far the mouth is open, 0 to 1 a frame: for a mouth with more than two shapes."""
+    hop = sfx.RATE // timing.FPS
+    sound = np.zeros(frames * hop, np.float32)
+    said = voice[:frames * hop]
+    sound[:len(said)] = said
+    level = np.sqrt(np.mean(sound.reshape(frames, hop) ** 2, axis=1))
+    heard = level[level > 0.001]
+    if not len(heard):
+        return [0.0] * frames
+    size = np.minimum(1.0, level / np.percentile(heard, 85))
+    return [round(float(x), 2) if x > 0.18 else 0.0 for x in size]   # a breath is no word
+
+
 def loud(sound: np.ndarray, gain: float = 2.0, knee: float = 0.5, top: float = 0.7) -> np.ndarray:
     """As loud as other videos (about -15 LUFS). What rises over the knee is rounded off, so nothing clips."""
     size = np.abs(sound) * gain

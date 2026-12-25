@@ -162,6 +162,19 @@ prints the show's name and prefix as `NAME=value` lines for the workflow, with t
 
 On GitHub the commands also write to the run: what they made to `GITHUB_STEP_SUMMARY`, and what the next steps need to `GITHUB_OUTPUT`, such as `stories`, `books` and, after an error, `problem`.
 
+## For another program
+
+The voice, the video maker and the sounds also work without a show, as in the cartoons of `ly2xxx/.vdlc-films`:
+
+| Function | Gives |
+| :-- | :-- |
+| `voice.model()`, `voice.narrator(name, words, model)` | An English voice of the model by its name; load the model once for several voices |
+| `voice.say(line, speak)` | A line's sound, and when each of its sentences is said |
+| `film.openness(sound, frames)` | How far the mouth is open in each frame, 0 to 1 |
+| `film.render(stage, sound, frames, out)` | The video of anything with a `frame(seconds)` that gives an RGB picture |
+| `film.loud`, `film.loudness` | The sound as loud as other videos, and how loud a video is |
+| `sfx.band`, `low`, `room`, `envelope`, `norm` | The pieces that the shows' sounds are made of |
+
 ## Settings in the environment
 
 | Name | For |
