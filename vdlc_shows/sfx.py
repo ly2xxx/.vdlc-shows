@@ -55,6 +55,9 @@ def _norm(x: np.ndarray, peak: float) -> np.ndarray:
     return (x / (np.abs(x).max() + 1e-9) * peak).astype(np.float32)
 
 
+band, low, room, envelope, norm = _band, _low, _room, _envelope, _norm   # for the sounds of a program that is no show
+
+
 def _voice(n: int, f0: float, glide: float, formants, rng) -> np.ndarray:
     """One laughing (or groaning) voice: a buzzy pitch train through vowel resonances."""
     t = np.arange(n) / RATE

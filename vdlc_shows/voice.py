@@ -50,18 +50,30 @@ def models() -> Path:
     return folder
 
 
+def model():
+    """The voice model, ready to speak. Loading it takes a while: load it once for several voices."""
+    from kokoro_onnx import Kokoro
+    folder = models()
+    return Kokoro(*(str(folder / file) for file in SHA256))
+
+
+def narrator(name: str, words: dict | None = None, loaded=None) -> Speak:
+    """The English voice of that name, for any program: a sentence and a pace in, its sound out. `words` is an [aloud] table."""
+    loaded = loaded or model()
+    if name not in loaded.get_voices():
+        raise ValueError(f"the voice model has no voice {name}")
+    accent = "en-gb" if name.startswith("b") else "en-us"   # bm_daniel is British, am_puck American
+    return lambda text, pace: loaded.create(aloud.speakable(text, words or {}), voice=name, speed=pace, lang=accent)
+
+
 def speaker(show: settings.Show, language: str) -> Speak:
     """The show's voice for this language: a sentence and a pace in, its sound out."""
-    from kokoro_onnx import Kokoro
-    folder, name = models(), show.voice(language)
-    model = Kokoro(*(str(folder / file) for file in SHA256))
-    if name not in model.get_voices():
-        raise ValueError(f"the voice model has no voice {name}")
-    if language == "zh":
-        sounds = aloud.mandarin(model.tokenizer, show.aloud)
-        return lambda text, pace: model.create(sounds(text), voice=name, speed=pace, is_phonemes=True)
-    accent = "en-gb" if name.startswith("b") else "en-us"   # bm_daniel is British, am_puck American
-    return lambda text, pace: model.create(aloud.speakable(text, show.aloud), voice=name, speed=pace, lang=accent)
+    loaded, name = model(), show.voice(language)
+    english = narrator(name, show.aloud, loaded)
+    if language != "zh":
+        return english
+    sounds = aloud.mandarin(loaded.tokenizer, show.aloud)
+    return lambda text, pace: loaded.create(sounds(text), voice=name, speed=pace, is_phonemes=True)
 
 
 def trim(samples: np.ndarray, floor: float = 0.01) -> np.ndarray:
@@ -71,7 +83,7 @@ def trim(samples: np.ndarray, floor: float = 0.01) -> np.ndarray:
     return samples[max(0, loud[0] - pad):loud[-1] + pad] if len(loud) else samples
 
 
-def _line(line: dict, speak: Speak) -> tuple[np.ndarray, list[dict]]:
+def say(line: dict, speak: Speak) -> tuple[np.ndarray, list[dict]]:
     """(the line's sound, its parts: how many of the caption's pieces are said between which seconds)."""
     written, said = aloud.sentences(line["text"]), aloud.sentences(line.get("say") or line["text"])
     if not written or len(written) != len(said):
@@ -107,7 +119,7 @@ def record(show: settings.Show, folder: Path, speak: Speak | None = None) -> Pat
     lines = []
     for number, segment in enumerate(script["segments"], 1):
         for n, line in enumerate(segment["lines"], 1):
-            samples, parts = _line(line, speak)
+            samples, parts = say(line, speak)
             name = f"voice/{number:02}-{n:02}.wav"
             sf.write(folder / name, samples, sfx.RATE)
             lines.append({"speech": round(len(samples) / sfx.RATE, 3), "voice_file": name, "parts": parts})

@@ -136,6 +136,19 @@ def test_the_shows_voice_reads_the_shows_words(show, episode, kokoro, monkeypatc
     assert saved(folder)["voice"] == "bm_daniel"
 
 
+def test_a_narrator_is_any_voice_by_its_name(kokoro):
+    """For a program that is no show, with several voices from one loaded model."""
+    model = voice.model()
+    for name, words in (("bm_daniel", None), ("pip-en", {"letters": ["EV"]})):
+        sound, parts = voice.say({"text": "An EV is $80. Bye."}, voice.narrator(name, words, model))
+        assert [part["words"] for part in parts] == [4, 1] and len(sound) == pytest.approx(parts[-1]["end"] * sfx.RATE, abs=24)
+    assert kokoro[0] == ["kokoro-v1.0.onnx", "voices-v1.0.bin"] and len(kokoro) == 5   # loaded once
+    assert kokoro[1] == ("An EV is 80 dollars.", {"voice": "bm_daniel", "speed": 1.0, "lang": "en-gb"})
+    assert kokoro[3] == ("An E V is 80 dollars.", {"voice": "pip-en", "speed": 1.0, "lang": "en-us"})
+    with pytest.raises(ValueError, match="no voice nobody"):
+        voice.narrator("nobody")
+
+
 def test_chinese_is_read_from_its_sounds(show, episode, kokoro, monkeypatch):
     monkeypatch.setattr(aloud, "mandarin", lambda tokenizer, words: lambda text: f"sounds of {text} with {words['readings']['点球']}")
     voice.record(show, episode(one("点球！") | {"lang": "zh"}))

@@ -85,6 +85,12 @@ def test_the_mouth_ignores_a_breath():
     assert film.mouth(voice, 6) == [True] * 3 + [False] * 3
 
 
+def test_openness_follows_the_loudness():
+    assert film.openness(np.zeros(5000, np.float32), 5) == [0.0] * 5 and film.openness(np.zeros(0, np.float32), 2) == [0.0] * 2
+    steps = np.concatenate([np.full(1000, size, np.float32) for size in (0.3, 0.3, 0.15, 0.03, 0.0, 0.3)])
+    assert film.openness(steps, 7) == pytest.approx([1.0, 1.0, 0.5, 0.0, 0.0, 1.0, 0.0], abs=0.01)   # the seventh frame is after the sound
+
+
 def test_a_recording_at_another_rate_is_refused(recorded, timed):
     sf.write(recorded / "voice/01-02.wav", np.zeros(100, np.float32), 22050)
     with pytest.raises(ValueError, match="01-02.wav is at 22050"):
