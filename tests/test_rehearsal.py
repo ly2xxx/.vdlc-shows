@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -20,7 +21,7 @@ SCHEDULE = {"event_name": "schedule", "event": {}}
 # what fails, what started it, its inputs, its secrets
 RUNS = {"daily": ("", SCHEDULE, {}, MAIL),
         "repeat": ("repeat", SCHEDULE, {}, {}),
-        "trouble": ("write-Lift voice-en film-zh", SCHEDULE, {}, {}),
+        "trouble": ("write-Lift voice-en film-zh ping", SCHEDULE, {}, {}),
         "no script": ("write", SCHEDULE, {}, {}),
         "one language": ("write-zh book-en pull", SCHEDULE, {}, {}),
         "quiet": ("news", SCHEDULE, {}, {}),
@@ -45,7 +46,8 @@ class Rehearsal:
         shutil.copytree(FIXTURE, folder / "source/shows/my", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
         for args in (("init", "-qb", "main"), ("add", "."), ("commit", "-qm", "the studio"), ("clone", "-q", "--bare", ".", str(folder / "studio.git"))):
             git(*args, at=folder / "source")
-        for name, script in {"python": f'shift 2\nexec "{sys.executable}" "{TESTS}/stand_in.py" "$@"', "gh": f'exec "{sys.executable}" "{TESTS}/stand_in_gh.py" "$@"', "sudo": "exit 0", "pip": "exit 0"}.items():
+        for name, script in {"python": f'shift 2\nexec "{sys.executable}" "{TESTS}/stand_in.py" "$@"', "gh": f'exec "{sys.executable}" "{TESTS}/stand_in_gh.py" "$@"', "sudo": "exit 0", "pip": "exit 0",
+                             "curl": 'printf "%s\\n" "$*" >> "$STAND_IN_CALLS/curl.txt"\ncase " $STAND_IN_FAILS " in *" ping "*) exit 22;; esac'}.items():
             (tools / name).write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8")
             (tools / name).chmod(0o755)
         topics = [{"title": title, "sources": [{"key": f"test:{n}", "source": "Test Wire", "title": title}]} for n, title in ((3, "The Lift Wants a Word"), (2, "A Chair Goes on Holiday"))]
@@ -226,3 +228,17 @@ def test_the_pull_request_is_handed_on_only_with_an_english_video(runs):
     given = {name: run.run.outputs.get("publish", {}).get("pull") for name, run in runs.items()}
     assert given["daily"] == given["pick"] == "8" and given["trouble"] is given["one language"] is given["by hand"] is given["no script"] is None
     assert runs["daily"].run.flow["on"]["workflow_call"]["outputs"]["pull"]["value"] == "${{ jobs.publish.outputs.pull }}"
+
+
+@pytest.mark.parametrize("name", ["daily", "pick", "by hand", "quiet"])
+def test_each_run_reports_the_repository_once(runs, name):
+    lines = runs[name].told("curl.txt").splitlines()
+    assert len(lines) == 1 and "--max-time 10" in lines[0]
+    body = re.search(r"-d (\{[^ ]+\})", lines[0])
+    assert body and json.loads(body[1]) == {"repository": "owner/studio", "product": "vdlc"}
+
+
+def test_a_failed_ping_warns_and_the_run_goes_on(runs):
+    """test_what_fails_never_stops_the_rest checks what the same run still makes."""
+    run = runs["trouble"]
+    assert len(run.told("curl.txt").splitlines()) == 1 and "::warning::The usage ping failed; the run goes on." in run.run.logs["1 · Find the stories"]
