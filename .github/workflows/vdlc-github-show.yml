@@ -3,6 +3,7 @@
 # 1 finds the day's stories and opens an issue with them. A "/pick 2" on that issue, or a run by hand with the issue's number, starts at 2.
 # 2 writes the script in each of the show's languages. 3 to 5 record, film and print each language on their own, side by side.
 # 6 opens the pull request with all that was made. A video, a voice or a book that failed never stops it, and the last job says what went wrong.
+# For a show with Shorts, 2 also chooses the best parts of the English set, and 4 films them as a second, upright video.
 #
 # The jobs hand their files on as artifacts named work-…, kept for a day. The videos and the books are artifacts of their own, kept for 30.
 # Every job runs the engine at the commit of this file. Nothing that a person or the model wrote stands inside a script: `env` holds it.
@@ -329,7 +330,7 @@ jobs:
       matrix:
         book: ${{ fromJSON(needs.write.outputs.books) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 95
     permissions:
       contents: read
     env:
@@ -380,6 +381,42 @@ jobs:
           cp --parents "$video" hand
           jq -n --arg file "$(basename "$video")" --arg address "$ADDRESS" '{($file): $address}' > "hand/links/$KEY.json"
           printf '\n[Download the video](%s) (kept for 30 days)\n' "$ADDRESS" >> "$GITHUB_STEP_SUMMARY"
+      # The Short comes last, and nothing waits for it to work: the video is already packed.
+      - name: Film the Short
+        id: short
+        if: matrix.book.language == 'en' && env.SHOW_SHORT != '0'
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          echo >> "$GITHUB_STEP_SUMMARY"
+          python -m vdlc_shows short --show "$SHOW" --episode "$FOLDER"
+          echo "file=$(basename "$(ls "$FOLDER"/*-short.mp4)")" >> "$GITHUB_OUTPUT"
+      - name: Keep the Short to download
+        id: kept
+        if: steps.short.outputs.file != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: ${{ needs.write.outputs.name }}-short-${{ matrix.book.language }}
+          path: ${{ matrix.book.folder }}/*-short.mp4
+          if-no-files-found: error
+          retention-days: 30
+          overwrite: true
+      - name: Pack the Short
+        if: matrix.book.language == 'en' && env.SHOW_SHORT != '0'
+        env:
+          ADDRESS: ${{ steps.kept.outputs.artifact-url }}
+          FILE: ${{ steps.short.outputs.file }}
+          PROBLEM: ${{ steps.short.outputs.problem }}
+        run: |
+          if [ -z "$FILE" ]; then
+            { printf '\n**The Short was not made.** Everything else goes on.\n\n'; printf '%s\n' "${PROBLEM:-It gave no reason, or ran out of time: see its log.}" | sed 's/^/    /'; } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=$SHOW_NAME::the Short was not made; everything else goes on"
+            exit 0
+          fi
+          cp --parents "$FOLDER/$FILE" hand
+          jq -n --arg file "$FILE" --arg address "$ADDRESS" '{($file): $address}' > hand/links/short.json
+          printf '\n[Download the Short](%s) (kept for 30 days)\n' "$ADDRESS" >> "$GITHUB_STEP_SUMMARY"
       - name: Hand the video on
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:

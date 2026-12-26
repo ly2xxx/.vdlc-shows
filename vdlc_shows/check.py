@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from . import scripts, settings, timing
+from . import scripts, settings, short, timing
 from .report import Report
 
 # Each file, and what the engine uses from it: names in capitals are values, the others are called.
@@ -41,6 +41,8 @@ def _episode(report: Report, show: settings.Show, folder: Path) -> None:
         script, facts = (json.loads((folder / name).read_text(encoding="utf-8")) for name in ("script.json", "facts.json"))
         language = script.get("lang") if isinstance(script, dict) else None
         problems, names = scripts.check(show, script, facts, language if language in show.languages else show.languages[0])
+        if script.get("short") and short.wanted(show, script) and not problems:
+            problems = [f"the Short's {wrong}" for clip in script["short"] if (wrong := short.problem(show, script, clip))]
     except (Exception, SystemExit) as error:
         report.add("fail", folder.name, f"can't be checked: {type(error).__name__}: {error}")
         return
@@ -61,7 +63,7 @@ def run(folder: Path, episode: Path | None = None) -> Report:
         report = Report(f"Check of {show.name}")
         report.add("ok", "show.toml", f"{show.host}, {' and '.join(show.languages)}, {show.seconds[0]} to {show.seconds[1]} seconds")
         for name, needed in MODULES.items():
-            _module(report, show, name, needed)
+            _module(report, show, name, (*needed, "Short.frame") if name == "stage" and show.short else needed)
         if episode:
             _episode(report, show, episode)
     if _is_set("OLLAMA_API_KEY"):

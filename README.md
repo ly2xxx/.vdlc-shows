@@ -11,9 +11,9 @@ The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
 | Job | Makes | Its page says |
 | :-- | :-- | :-- |
 | 1 · Find the stories | An issue with the day's stories, the best first; repeats of the last episode's news come after the new ones | The stories |
-| 2 · Write the script | The script in each language, from the first story. When none passes the checks, from the second or the third | Each try and what the checks found |
+| 2 · Write the script | The script in each language, from the first story. When none passes the checks, from the second or the third. For a show with Shorts, also the best parts of the English one | Each try and what the checks found; which parts are the best |
 | 3 · Record the voice | The voice, for each language on its own from here | The voice and its length |
-| 4 · Film the video | The video, to download for 30 days | Its length, size and loudness |
+| 4 · Film the video | The video, to download for 30 days. For a show with Shorts, then the Short, in the same way; one that fails stops nothing | Its length, size and loudness |
 | 5 · Make the script book | The PDF, the text and the cover, while the video is being filmed | Its pages |
 | 6 · Open the pull request | The pull request with the scripts and books, a comment on the issue and an email | A table of all that was made |
 | Report what went wrong | Only after a failure: a comment on the issue with the reason | The same |
@@ -27,6 +27,16 @@ To run a show with it:
 3. Add the secret `OLLAMA_API_KEY`, and the `MAIL_…` ones if you want emails.
 4. In the studio repository, under Settings → Actions → General, allow GitHub Actions to create pull requests.
 
+## Shorts
+
+With `short = 45` in its `show.toml`, a show also makes an upright video of each English set, at most 45 seconds long, with the best parts and not simply the first ones.
+
+1. **Choosing.** When the script has passed its checks, the model reads the finished set with the lengths and the laughs, and ranks its five best clips: a set-up and its punchline, from one part, that a stranger understands with only the headline on the screen. They go into `script.json`, the best first: `"short": [{"part": 4, "from": 1, "to": 2}]`, with the numbers of the part and of its first and last line. When the model gives none, a fixed rule takes the loudest laughs with the shortest way to them. So the choice never costs an episode.
+2. **Filming.** After the voice, the best clip plays first, then as many more as fit by their recorded lengths, then the closing question. A clip never stops in the middle of a joke.
+3. **Changing it.** Edit `"short"` in the pull request's `script.json`, or take it out for the fixed rule, and reply `/publish short refilm`. `check --episode` names a clip that doesn't work.
+
+The show's `stage.py` has a class `Short`, made from `vdlc_shows.tall.Short`. It gives the show's `NAME` and colours, `font(size, bold)`, and draws three things: `room(t, beat, laughing)`, the wide room without the host; `card(card)`, a card with a clear ground; and `host(img, t, row, before, speaking, talking)`, the host in the middle of a picture of 1080 by 1920. If it wants, `headline(d)`: what stands on top, the episode's title without it. The captions, the laughs, the times and the closing question are the engine's.
+
 ## Posting to YouTube
 
 [`vdlc-github-youtube.yml`](.github/workflows/vdlc-github-youtube.yml) posts an episode's English video on the show's own channel. A person asks for it on the episode's pull request, open or merged. The daily run can also upload each new episode by itself, always private: the last lines of [`templates/show.yml`](templates/show.yml) do that. Only a person makes a video public.
@@ -37,10 +47,13 @@ To run a show with it:
 | `/publish public` | Makes that video public and puts the sources in its first comment. If it isn't there yet, it is uploaded public |
 | `/publish A title of your own` | The same with another title; also after `public`, and for a video that is already there |
 | `/publish refilm` | Records and films the episode again with today's code and script, and uploads that. YouTube can't replace a video, so an earlier copy stays until you delete it |
+| `/publish short` | Only about the [Short](#shorts); also with `public`, `refilm` and a title |
 
 An episode without a pull request of its own is posted with **Run workflow**, by its folder name: it is filmed on the spot, and the run's page has the answer.
 
 Without `refilm` it posts the video that the pull request's own run made, so within the 30 days that GitHub keeps it. A video that this workflow uploaded is found again by a tag with the episode's name, and never uploaded twice; it doesn't know of one you uploaded by hand. The answer, or the reason why it failed, is a comment on the pull request.
+
+A new episode takes its Short along, always private, also after `/publish public`: only `/publish short public` makes the Short public. Its title ends in `#Shorts`, and its description names the full show. YouTube has no key for the link from a Short to the full video, so choose the episode under **Related video** in YouTube Studio once both are there.
 
 To set it up for a show:
 
@@ -61,7 +74,7 @@ A show is a folder in a studio repository, such as `shows/my-show`. The engine h
 | `sources.py` | `items(made)`: the news to choose from, without the stories already made. `facts(topic)`: the fact sheet, with its `sections`. `arrange(stories, items, made)`: the final list, also when the model gave none. `mark(topic, facts, day)`: what the pull request's marker says. If it wants, `above(story)` and `below(story)`: its own lines around a pitch |
 | `prompts.py` | `INTRO`: the top of the issue. `topics(items)` and `script(facts, language, source)`: what the model is asked, with the host's character |
 | `checks.py` | `CARDS`: each card's fields and longest texts. `HOOK`: the longest hook. `problems(script, facts, language)`: what only this show checks. If it wants, `proof(facts)`: more texts that count as fact, and `describe(card, language)`: a card in words, for the script book |
-| `stage.py` | `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. If it wants, `Show.cover()`: the picture that stands for the episode in a list of videos; without it, that is the first scene. A frame is an RGB Pillow image, all of one even size, 24 a second. The times come from `vdlc_shows.timing`: `LEAD` seconds of walking on, `timeline(script)`, then `WALK_OFF` and `END_CARD`. The engine sets the show's `mouth`, one true or false a frame |
+| `stage.py` | `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. For Shorts, also a [class `Short`](#shorts). If it wants, `Show.cover()`: the picture that stands for the episode in a list of videos; without it, that is the first scene. A frame is an RGB Pillow image, all of one even size, 24 a second. The times come from `vdlc_shows.timing`: `LEAD` seconds of walking on, `timeline(script)`, then `WALK_OFF` and `END_CARD`. The engine sets the show's `mouth`, one true or false a frame |
 
 Other files in the folder can be imported from these with `from . import look`. [`tests/fixtures/show`](tests/fixtures/show) is a small invented show to copy from. Finished episodes go in the folder's `episodes/`.
 
@@ -73,6 +86,7 @@ languages = ["en", "zh"]     # en, zh or both, the main one first
 seconds = [120, 185]         # the shortest and the longest set
 # min_words = 90             # the fewest words of news a story needs; 0 without it
 # hashtags = ["Comedy"]        # the show's own hashtags, after the story's, without "#"
+# short = 45                 # makes a Short of at most so many seconds, from 15 to 180, of every English set
 # model = "..."              # the text model; deepseek-v4.1-flash:cloud without it
 
 [voices]
@@ -132,6 +146,12 @@ python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/
 makes `my-show-<name>.mp4` beside the script, once the voice is there: the stage's frames, the voice and the room's laughs, at about -15 LUFS. It needs `ffmpeg`.
 
 ```bash
+python -m vdlc_shows short --show shows/my-show --episode shows/my-show/episodes/<name>
+```
+
+makes `my-show-<name>-short.mp4`: the [best parts](#shorts), upright, from the same recorded voice.
+
+```bash
 python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/<name>
 ```
 
@@ -153,7 +173,7 @@ sends an email. Without the mail settings, or with wrong ones, it says so and th
 python -m vdlc_shows youtube --show shows/my-show --episode shows/my-show/episodes/<name> --video my-show-<name>.mp4 --comment "/publish"
 ```
 
-posts the episode, as [above](#posting-to-youtube). Without `--video` it is recorded and filmed first. `--public`, `--refilm` and `--title` do the same without a comment, and `--out` also writes the answer to a file.
+posts the episode, as [above](#posting-to-youtube). Without `--video` it is recorded and filmed first. `--short-video` is its Short's file. `--short`, `--public`, `--refilm` and `--title` do the same without a comment, and `--out` also writes the answer to a file.
 
 ```bash
 python -m vdlc_shows settings --show shows/my-show

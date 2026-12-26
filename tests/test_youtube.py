@@ -51,7 +51,9 @@ class Channel:
         if what == "GET channels":
             return Answer({"items": [{"id": self.id, "snippet": {"title": self.name}, "contentDetails": {"relatedPlaylists": {"uploads": "UU1"}}}]})
         if what == "GET playlistItems":
-            return Answer({"items": [{"contentDetails": {"videoId": id}} for id in self.videos]})
+            first = int(query.get("pageToken", 0))
+            page = list(self.videos)[first:first + 50]
+            return Answer({"items": [{"contentDetails": {"videoId": id}} for id in page]} | ({"nextPageToken": str(first + 50)} if len(self.videos) > first + 50 else {}))
         if what == "GET videos":
             return Answer({"items": [{"id": id} | self.videos[id] for id in query["id"].split(",")]})
         if what == "POST videos":
@@ -271,7 +273,7 @@ def test_the_words_fit_and_only_addresses_are_sources(folder):
 
 def test_filmed_again_it_is_a_new_video_and_the_old_one_is_named(tube, folder, episode, monkeypatch, capsys):
     made = []
-    monkeypatch.setattr(youtube, "_film", lambda show, where: made.append(where) or folder / "v.mp4")
+    monkeypatch.setattr(youtube, "_film", lambda show, where, short: made.append(where) or folder / "v.mp4")
     monkeypatch.setattr(youtube, "_picture", lambda show, where, script, new: b"new scene" if new else b"old")
     assert post(folder, episode) == 0 and made == [] and tube.covers == {"vid1": b"old"}
     tube.sent = b""
@@ -283,14 +285,108 @@ def test_filmed_again_it_is_a_new_video_and_the_old_one_is_named(tube, folder, e
 
 def test_without_a_video_it_is_filmed_only_when_it_is_not_there(tube, folder, episode, monkeypatch):
     made = []
-    monkeypatch.setattr(youtube, "_film", lambda show, where: made.append(where) or folder / "v.mp4")
+    monkeypatch.setattr(youtube, "_film", lambda show, where, short: made.append(where) or folder / "v.mp4")
     monkeypatch.setattr(youtube, "_picture", lambda *_: b"scene")
     words = ["youtube", "--show", str(folder), "--episode", str(episode)]
     assert main(words) == 0 and made == [episode]
     assert main([*words, "--public"]) == 0 and made == [episode] and len(tube.videos) == 1 and len(tube.comments) == 1
 
 
-@pytest.mark.parametrize("comment, wish", [("/publish", (False, False, "")), ("/publish public", (True, False, "")), ("/publish refilm", (False, True, "")), ("/publish public refilm Tea time", (True, True, "Tea time")),
-                                           ("/publish Refilm public", (True, True, "")), ("/publish A public tea", (False, False, "A public tea")), ("/publish public public tea", (True, False, "public tea"))])
-def test_what_a_reply_asks_for(comment, wish):
-    assert youtube.asked(comment) == wish
+@pytest.mark.parametrize("comment, wishes, title", [
+    ("/publish", "", ""), ("/publish public", "public", ""), ("/publish refilm", "refilm", ""), ("/publish public refilm Tea time", "public refilm", "Tea time"), ("/publish Refilm public", "public refilm", ""),
+    ("/publish A public tea", "", "A public tea"), ("/publish public public tea", "public", "public tea"), ("/publish short", "short", ""), ("/publish short public", "short public", ""),
+    ("/publish public Short Tea", "short public", "Tea"), ("/publish refilm short public", "short public refilm", ""), ("/publish A short tea", "", "A short tea")])
+def test_what_a_reply_asks_for(comment, wishes, title):
+    assert youtube.asked(comment) == youtube.Asked(**dict.fromkeys(wishes.split(), True), title=title)
+
+
+@pytest.fixture
+def with_short(folder, episode):
+    """The show makes Shorts, and the episode's run made one."""
+    toml = folder / "show.toml"
+    toml.write_text("short = 45\n" + toml.read_text(encoding="utf-8"), encoding="utf-8")
+    (folder / "s.mp4").write_bytes(b"short")
+    return "--short-video", str(folder / "s.mp4")
+
+
+def seen(tube):
+    """{the first tag: whether everyone can see it}"""
+    return {video["snippet"]["tags"][0].removeprefix("test-night-2026-12-22-"): video["status"]["privacyStatus"] == "public" for video in tube.videos.values()}
+
+
+@pytest.fixture
+def uploads(tube, monkeypatch):
+    """The files that were uploaded, in order."""
+    files, real = [], youtube.YouTube.upload
+
+    def upload(self, video, about):
+        files.append(video.name)
+        tube.sent = b""
+        return real(self, video, about)
+    monkeypatch.setattr(youtube.YouTube, "upload", upload)
+    return files
+
+
+def test_a_new_episode_takes_its_short_along_and_only_its_own_word_makes_it_public(tube, folder, episode, with_short, uploads, capsys):
+    assert post(folder, episode, *with_short, "--comment", "/publish") == 0
+    assert uploads == ["v.mp4", "s.mp4"] and seen(tube) == {"kettle": False, "kettle-short": False} and tube.covers == {"vid1": b"cover"}
+    about = tube.videos["vid2"]["snippet"]
+    assert about["title"] == "The Kettle | Test Night #Shorts" and "\n\nThe full show is on this channel: The Kettle\n\n" in about["description"] and "https://news.example/kettle" in about["description"]
+    text = capsys.readouterr().out
+    assert text.index("### On YouTube, private") < text.index("### The Short, private") and "reply `/publish short public`" in text and "under Related video" in text
+
+    assert post(folder, episode, *with_short, "--comment", "/publish public") == 0 and seen(tube) == {"kettle": True, "kettle-short": False} and len(tube.comments) == 1
+    assert "Its Short is there too, still private: https://youtu.be/vid2" in capsys.readouterr().out
+    assert post(folder, episode, "--short-video", with_short[1], "--comment", "/publish short public Tea") == 0
+    assert uploads == ["v.mp4", "s.mp4"] and seen(tube) == {"kettle": True, "kettle-short": True} and tube.videos["vid2"]["snippet"]["title"] == "Tea | Test Night #Shorts" and tube.videos["vid1"]["snippet"]["title"] == "The Kettle | Test Night"
+
+
+def test_public_at_once_is_not_for_the_short(tube, folder, episode, with_short, uploads):
+    assert post(folder, episode, *with_short, "--public", "--title", "Tea") == 0
+    assert seen(tube) == {"kettle": True, "kettle-short": False} and tube.videos["vid2"]["snippet"]["title"].startswith("The Kettle |")
+
+
+def test_only_the_short(tube, folder, episode, with_short, uploads):
+    assert main(["youtube", "--show", str(folder), "--episode", str(episode), *with_short, "--short"]) == 0
+    assert uploads == ["s.mp4"] and seen(tube) == {"kettle-short": False} and tube.covers == {}
+
+
+def test_a_short_that_youtube_refuses_does_not_hide_the_episode(tube, folder, episode, with_short, uploads, capsys):
+    real = tube.__call__
+
+    def opened(request):
+        if uploads[-1:] == ["s.mp4"] and request.data == b"short":
+            raise refuse(403, "quotaExceeded")
+        return real(request)
+    youtube._open, before = opened, youtube._open
+    try:
+        assert post(folder, episode, *with_short) == 0
+    finally:
+        youtube._open = before
+    out = capsys.readouterr().out
+    assert seen(tube) == {"kettle": False} and "### On YouTube, private" in out and "**Its Short was not uploaded.**" in out and "Reply `/publish short`" in out and "hush" not in out
+
+
+def test_a_short_can_be_filmed_again(tube, folder, episode, with_short, uploads, monkeypatch, capsys):
+    made = []
+    monkeypatch.setattr(youtube, "_film", lambda show, where, short: made.append(short) or folder / "s.mp4")
+    for _ in range(2):
+        assert main(["youtube", "--show", str(folder), "--episode", str(episode), "--comment", "/publish short refilm"]) == 0
+    assert made == [True, True] and seen(tube) == {"kettle-short": False} and len(tube.videos) == 2 and "video/vid1/edit" in capsys.readouterr().out
+
+
+def test_a_show_without_shorts_says_so(tube, folder, episode, capsys):
+    assert post(folder, episode, "--comment", "/publish short") == 2 and tube.asked == [] and "Test Night makes no Shorts" in capsys.readouterr().err
+
+
+def test_a_short_file_that_is_not_there_is_an_error(tube, folder, episode, with_short, capsys):
+    (folder / "s.mp4").write_bytes(b"")
+    assert post(folder, episode, *with_short) == 2 and tube.asked == [] and "there is no video s.mp4" in capsys.readouterr().err
+
+
+def test_an_episode_among_older_uploads_is_found(tube, folder, episode):
+    """Two uploads a day, and a file is kept for 30 days: one page of 50 is not enough."""
+    for n in range(70):
+        tube.videos[f"old{n}"] = {"snippet": {"title": "x", "tags": [f"other-{n}"]}, "status": {"uploadStatus": "processed", "privacyStatus": "public"}}
+    tube.videos["old60"]["snippet"]["tags"] = ["test-night-2026-12-22-kettle"]
+    assert post(folder, episode) == 0 and "POST videos" not in tube.asked and tube.asked.count("GET playlistItems") == 2

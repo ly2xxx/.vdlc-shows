@@ -4,6 +4,7 @@ Environment: YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_TOKEN, a refre
 None is ever printed, and neither is the name of a channel that isn't the show's. A video is private until someone asks for it to be public;
 its first comment, with the sources, comes then, because a private video takes no comments. The video carries the episode's name as a tag,
 so asking again finds it instead of posting it twice, unless it is filmed again: YouTube can't replace a video, so that makes a new one.
+A new episode takes its Short along, always private: only "/publish short public" makes that public. The Short is found by a tag of its own.
 
 The requests are those of https://developers.google.com/youtube/data/reference/rest/v3
 """
@@ -113,17 +114,26 @@ class YouTube:
                              f"variable {show.variable('YOUTUBE_CHANNEL')} to the channel's ID if it has another name")
         return one["id"], one["contentDetails"]["relatedPlaylists"]["uploads"]
 
-    def find(self, uploads: str, mark: str) -> dict | None:
-        """The episode's video among the channel's last 50, private ones too."""
-        what = "YouTube didn't list the channel's videos"
-        try:
-            ids = [item["contentDetails"]["videoId"] for item in self.get(what, "playlistItems", part="contentDetails", playlistId=uploads, maxResults=50)]
-        except YouTubeError as error:
-            if error.reason != "playlistNotFound":   # so it is for a channel that has no video yet
-                raise
-            ids = []
-        videos = self.get(what, "videos", part="snippet,status", id=",".join(ids)) if ids else []
-        return next((video for video in videos if mark in video["snippet"].get("tags", ()) and video["status"].get("uploadStatus") not in ("failed", "deleted")), None)
+    def find(self, uploads: str, *marks: str) -> list[dict | None]:
+        """For each mark, its video among the channel's last 100, private ones too."""
+        what, found, more = "YouTube didn't list the channel's videos", {}, {}
+        for _ in range(2):   # 50 is the most in one answer
+            try:
+                answer = json.loads(_send(what, self.request(API + "playlistItems", {"part": "contentDetails", "playlistId": uploads, "maxResults": 50} | more))[0])
+            except YouTubeError as error:
+                if error.reason != "playlistNotFound":   # so it is for a channel that has no video yet
+                    raise
+                break
+            ids = [item["contentDetails"]["videoId"] for item in answer.get("items", [])]
+            for video in self.get(what, "videos", part="snippet,status", id=",".join(ids)) if ids else []:
+                if video["status"].get("uploadStatus") not in ("failed", "deleted"):
+                    for mark in marks:
+                        if mark in video["snippet"].get("tags", ()):
+                            found.setdefault(mark, video)
+            if len(found) == len(marks) or not answer.get("nextPageToken"):
+                break
+            more = {"pageToken": answer["nextPageToken"]}
+        return [found.get(mark) for mark in marks]
 
     def upload(self, video: Path, about: dict) -> str:
         """Send the file, going on from where it stopped when the connection breaks. Gives the video's ID."""
@@ -188,23 +198,35 @@ class YouTube:
 
 # ---------------------------------------------------------------- the words
 
-def asked(comment: str) -> tuple[bool, bool, str]:
-    """"/publish", then "public", "refilm" or both, then a title, all optional: whether to make it public, whether to film it again, and the title."""
+WISHES = ("short", "public", "refilm")
+
+
+@dataclass
+class Asked:
+    """What a person wants posted, and how."""
+    short: bool = False    # only the Short, and not the episode's video
+    public: bool = False
+    refilm: bool = False
+    title: str = ""        # another one than the script's
+
+
+def asked(comment: str) -> Asked:
+    """"/publish", then any of "short", "public" and "refilm", then a title, all optional."""
     words = (comment.strip().splitlines() or [""])[0].split()
     if not words or words[0] != "/publish":
         raise ValueError('the reply must begin with "/publish" or "/publish public"')
-    words, wishes = words[1:], set()
-    while words and words[0].casefold() in {"public", "refilm"} - wishes:
-        wishes.add(words.pop(0).casefold())
-    return "public" in wishes, "refilm" in wishes, " ".join(words)
+    words, wishes = words[1:], {}
+    while words and words[0].casefold() in WISHES and words[0].casefold() not in wishes:
+        wishes[words.pop(0).casefold()] = True
+    return Asked(**wishes, title=" ".join(words))
 
 
 def _plain(text: object) -> str:
     return " ".join(str(text).split()).replace("<", "‹").replace(">", "›")   # YouTube refuses < and >
 
 
-def title(show: Show, script: dict, own: str = "") -> str:
-    end, text = f" | {show.name}", _plain(own or script["title"])
+def title(show: Show, script: dict, own: str = "", short: bool = False) -> str:
+    end, text = f" | {show.name}{' #Shorts' if short else ''}", _plain(own or script["title"])
     if len(text + end) > TITLE:
         text = text[:TITLE - len(end) - 1].rstrip() + "…"
     return text + end
@@ -216,19 +238,21 @@ def sources(facts: dict) -> str:
     return "\n".join(line for text, url in listed if re.fullmatch(r"https?://[^\s<>]+", url) for line in (text, url) if line)
 
 
-def description(script: dict, facts: dict) -> str:
+def description(script: dict, facts: dict, short: bool = False) -> str:
     question, found = " ".join(_plain(line) for line in script["end_card"][:2]), sources(facts)
     tags = " ".join(f"#{tag}" for tag in map(str, script.get("hashtags") or ()) if HASHTAG.fullmatch(tag))
     parts = [_plain(script["logline"]), question, f"Sources:\n{found}" if found else "", MADE_WITH, tags]
+    if short:
+        parts[0] += f"\n\nThe full show is on this channel: {_plain(script['title'])}"
     while len(text := "\n\n".join(filter(None, parts))) > DESCRIPTION:
         parts[2] = parts[2].rsplit("\n", 2)[0]   # without its last source
     return text
 
 
-def _film(show: Show, folder: Path) -> Path:
+def _film(show: Show, folder: Path, short: bool = False) -> Path:
     from . import film, voice
     voice.record(show, folder)
-    return film.make(show, folder)
+    return film.make_short(show, folder)[0] if short else film.make(show, folder)
 
 
 def _picture(show: Show, folder: Path, script: dict, new: bool) -> bytes:
@@ -240,40 +264,67 @@ def _picture(show: Show, folder: Path, script: dict, new: bool) -> bytes:
     return book.jpeg(book.cover(show.module("stage").Show(script)))
 
 
-def publish(show: Show, folder: Path, video: Path | None, public: bool = False, again: bool = False, own: str = "") -> str:
-    """Post the episode, or change the one that is there. Without a video, or with `again`, it is filmed now. Gives what was done, in Markdown."""
+def _is_file(video: Path | None) -> Path | None:
+    if video and not (video.is_file() and video.stat().st_size):
+        raise ValueError(f"there is no video {video.name}")
+    return video
+
+
+def publish(show: Show, folder: Path, video: Path | None, want: Asked | None = None, short: Path | None = None) -> str:
+    """Post the episode or its Short, or change the one that is there. Without its file, or to refilm, it is filmed now. `video` and `short` are the files that
+    the episode's run made. The Short of a new episode goes along, private. Gives what was done, in Markdown."""
+    want = want or Asked()
     script, facts = (json.loads((folder / name).read_text(encoding="utf-8")) for name in ("script.json", "facts.json"))
     if script.get("lang", show.languages[0]) != "en":
         raise ValueError("only English episodes are posted")
-    if again:
-        video = None
-    if video and not (video.is_file() and video.stat().st_size):
-        raise ValueError(f"there is no video {video.name}")
-    mark, name, found = f"{show.prefix}-{folder.name}"[:100], title(show, script, own), sources(facts)
-    text = description(script, facts)
+    if want.short and not show.short:
+        raise ValueError(f"{show.name} makes no Shorts: its show.toml has no short")
+    video, short = _is_file(video), _is_file(short)
     youtube = YouTube.sign_in()
     channel, uploads = youtube.channel(show)
-    there, notes = youtube.find(uploads, mark), []
-    if there and again:
+    mark = f"{show.prefix}-{folder.name}"
+    there, short_there = youtube.find(uploads, mark[:100], f"{mark[:94]}-short")
+    text = _post(youtube, show, folder, script, facts, channel, short if want.short else video, short_there if want.short else there, want)
+    if want.short or not (short or short_there):
+        return text
+    if short_there:
+        state = short_there["status"]["privacyStatus"]
+        return f"{text}\nIts Short is there too, {'public' if state == 'public' else 'still private'}: https://youtu.be/{short_there['id']}\n"
+    try:
+        return f"{text}\n{_post(youtube, show, folder, script, facts, channel, short, None, Asked(short=True))}"
+    except YouTubeError as error:   # the episode is there: that must be told
+        return f"{text}\n**Its Short was not uploaded.** {said(error)}. Reply `/publish short` to try again.\n"
+
+
+def _post(youtube: YouTube, show: Show, folder: Path, script: dict, facts: dict, channel: str, video: Path | None, there: dict | None, want: Asked) -> str:
+    """One video: the episode's, or its Short. `there` is the one that is on YouTube already."""
+    reply, mark = "/publish short" if want.short else "/publish", f"{show.prefix}-{folder.name}"
+    mark, name, found = f"{mark[:94]}-short" if want.short else mark[:100], title(show, script, want.title, want.short), sources(facts)
+    public, notes = want.public, []
+    if there and want.refilm:
         notes.append(f"The earlier copy is still there: [delete it](https://studio.youtube.com/video/{there['id']}/edit) when this one is right.")
-    if there and not again:
+    if there and not want.refilm:
         id, already = there["id"], there["status"]["privacyStatus"] == "public"
-        if own or (public and not already):
-            youtube.change(there, name if own else "", public and not already)
-        name, public = name if own else there["snippet"]["title"], public or already
+        if want.title or (public and not already):
+            youtube.change(there, name if want.title else "", public and not already)
+        name, public = name if want.title else there["snippet"]["title"], public or already
         notes.append("It was already on YouTube, so it wasn't uploaded again.")
     else:
-        new = video is None
+        new = want.refilm or video is None
         if new:
-            video = _film(show, folder)
+            video = _film(show, folder, want.short)
             notes.append("It was filmed again just now, so watch all of it.")
-        snippet = {"title": name, "description": text, "tags": [mark, show.name, show.host, "stand-up comedy", "cartoon"], "categoryId": COMEDY, "defaultLanguage": "en", "defaultAudioLanguage": "en"}
+        snippet = {"title": name, "description": description(script, facts, want.short), "tags": [mark, show.name, show.host, "stand-up comedy", "cartoon"], "categoryId": COMEDY,
+                   "defaultLanguage": "en", "defaultAudioLanguage": "en"}
         id = youtube.upload(video, {"snippet": snippet, "status": {"privacyStatus": "public" if public else "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}})
-        try:
-            youtube.cover(id, _picture(show, folder, script, new))
-            notes.append("It has its title, description, cover, “not made for kids” and the AI label.")
-        except Exception as error:   # the video is there: a missing cover must not hide that
-            notes.append(f"It has no cover yet, so add one in YouTube Studio. {said(error) if isinstance(error, YouTubeError) else type(error).__name__}. YouTube takes covers only from a channel with a confirmed phone number.")
+        if want.short:   # YouTube takes a Short's picture from the Short itself
+            notes.append("It has its title, description, “not made for kids” and the AI label.")
+        else:
+            try:
+                youtube.cover(id, _picture(show, folder, script, new))
+                notes.append("It has its title, description, cover, “not made for kids” and the AI label.")
+            except Exception as error:   # the video is there: a missing cover must not hide that
+                notes.append(f"It has no cover yet, so add one in YouTube Studio. {said(error) if isinstance(error, YouTubeError) else type(error).__name__}. YouTube takes covers only from a channel with a confirmed phone number.")
     if not found:
         notes.append("This episode's facts have no link to an article, so it names no source.")
     elif public:
@@ -281,10 +332,13 @@ def publish(show: Show, folder: Path, video: Path | None, public: bool = False, 
             youtube.comment(id, channel, f"Sources:\n{found}")
             notes.append("The sources are in the description and in the first comment.")
         except YouTubeError as error:
-            notes.append(f"The sources are in the description, but not in a comment. {said(error)}. Reply `/publish public` to try again.")
+            notes.append(f"The sources are in the description, but not in a comment. {said(error)}. Reply `{reply} public` to try again.")
     else:
         notes.append("The sources are in the description. They go in the first comment when it is public, because a private video takes none.")
+    studio = f"https://studio.youtube.com/video/{id}/edit"
+    if want.short:
+        notes.append(f"To lead its viewers to the full show, once that is public: [open it in YouTube Studio]({studio}) and choose the episode under Related video.")
     state = "public" if public else "private: only you can see it"
-    after = [] if public else ["", "Watch it first. Then reply `/publish public`, with another title after it if you like."]
-    return "\n".join([f"### On YouTube, {state}", "", f"**[{said(name)}](https://youtu.be/{id})** · [Open it in YouTube Studio](https://studio.youtube.com/video/{id}/edit)", "",
+    after = [] if public else ["", f"Watch it first. Then reply `{reply} public`, with another title after it if you like."]
+    return "\n".join([f"### {'The Short' if want.short else 'On YouTube'}, {state}", "", f"**[{said(name)}](https://youtu.be/{id})** · [Open it in YouTube Studio]({studio})", "",
                       *(f"- {note}" for note in notes), *after]) + "\n"

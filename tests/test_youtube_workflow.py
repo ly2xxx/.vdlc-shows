@@ -85,6 +85,7 @@ def studio(tmp_path):
     artifacts(gh, {"id": 1, "name": f"test-night-{NAME}-book-en", "expired": False}, {"id": 2, "name": f"test-night-{NAME}-video-en", "expired": False}, {"id": 3, "name": f"test-night-{NAME}-video-zh", "expired": False})
     with zipfile.ZipFile(gh / "zip", "w") as file:
         file.writestr(f"test-night-{NAME}.mp4", "film")
+        file.writestr(f"test-night-{NAME}-short.mp4", "upright")
     (tmp_path / "bin/gh").write_text(GH)
     (tmp_path / "bin/gh").chmod(0o755)
     return tmp_path
@@ -140,6 +141,52 @@ def test_filming_again_needs_no_video(studio, env):
 @pytest.mark.parametrize("comment", ["/publish", "/publish A refilm of tea", "/publish\nrefilm", "/publish refilmed"])
 def test_other_replies_do_not_film(studio, comment):
     assert "film" not in find(studio, COMMENT=comment)[1]
+
+
+SHORT = {"id": 4, "name": f"test-night-{NAME}-short-en", "expired": False}
+
+
+def test_a_new_episode_takes_its_short_along(studio):
+    artifacts(studio / "gh", {"id": 2, "name": f"test-night-{NAME}-video-en", "expired": False}, SHORT)
+    code, out = find(studio)
+    assert code == 0 and set(out) == {"folder", "video", "short"} and Path(out["short"]).name == f"test-night-{NAME}-short.mp4" and Path(out["short"]).read_text() == "upright" and Path(out["video"]).read_text() == "film"
+
+
+@pytest.mark.parametrize("env", [{"COMMENT": "/publish short"}, {"COMMENT": "/publish short public A title"}, {"COMMENT": "/publish public short\r\nthanks"}, {"SHORT": "true"}])
+def test_for_the_short_only_its_own_file_is_needed(studio, env):
+    artifacts(studio / "gh", SHORT)
+    code, out = find(studio, **env)
+    assert code == 0 and set(out) == {"folder", "short"}
+
+
+@pytest.mark.parametrize("these", [[], [SHORT | {"expired": True}]])
+def test_a_short_that_is_gone_can_be_filmed_again(studio, these):
+    artifacts(studio / "gh", *these)
+    code, out = find(studio, COMMENT="/publish short")
+    assert code != 0 and '"/publish short refilm"' in out["problem"]
+    for comment in ("/publish short refilm", "/publish refilm short public", "/publish short public refilm Tea"):
+        assert find(studio, COMMENT=comment) == (0, {"folder": f"shows/my/episodes/{NAME}", "film": "true"})
+
+
+def test_a_short_that_does_not_arrive_does_not_stop_the_episode(studio):
+    artifacts(studio / "gh", {"id": 2, "name": f"test-night-{NAME}-video-en", "expired": False}, SHORT)
+    with zipfile.ZipFile(studio / "gh/zip", "w") as file:
+        file.writestr(f"test-night-{NAME}.mp4", "film")
+    code, out = find(studio)
+    assert code == 0 and set(out) == {"folder", "video"}
+
+
+@pytest.mark.parametrize("env, words", [
+    ({"COMMENT": "/publish short", "SHORT_VIDEO": "s.mp4"}, "--comment=/publish short --short-video s.mp4"), ({"VIDEO": "v.mp4", "SHORT_VIDEO": "s.mp4"}, "--video v.mp4 --short-video s.mp4"),
+    ({"SHORT": "true", "PUBLIC": "true", "SHORT_VIDEO": "s.mp4"}, "--public --short --short-video s.mp4")])
+def test_the_command_gets_the_wish_and_the_files(tmp_path, env, words):
+    (tmp_path / "python").write_text('#!/bin/sh\necho "$@" > "$OUT"\n')
+    (tmp_path / "python").chmod(0o755)
+    names = {name: "" for name in STEPS["Post it"]["env"] if not name.startswith("YOUTUBE_")}
+    env = names | {"PATH": f"{tmp_path}:{os.environ['PATH']}", "OUT": str(tmp_path / "out"), "SHOW": "shows/my", "FOLDER": "f", "RUNNER_TEMP": str(tmp_path), "GITHUB_STEP_SUMMARY": str(tmp_path / "page")} | env
+    (tmp_path / "youtube.md").write_text("done")
+    subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", STEPS["Post it"]["run"]], cwd=tmp_path, env=env, check=False, capture_output=True)
+    assert words in (tmp_path / "out").read_text()
 
 
 def test_a_merged_episode_is_the_default_branchs(studio):

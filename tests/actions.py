@@ -170,7 +170,7 @@ class Run:
 
     def _steps(self, steps: list[dict], state: dict) -> None:
         for step in steps:
-            here, condition = state["here"], str(step.get("if", "success()"))
+            here, condition = state["here"] | {"env": state["env"]}, str(step.get("if", "success()"))
             wanted = Expression(condition, here).value()
             if here["status"] != "success" and not re.search(r"\w\(\)", condition) or not wanted:
                 continue
@@ -184,8 +184,8 @@ class Run:
                 outputs, ended = error.output or {}, "cancelled" if error.returncode == OUT_OF_TIME else "failure"
             if "id" in step:
                 here["steps"][step["id"]] = {"outputs": outputs}
-            if ended == "cancelled" or ended == "failure" and not step.get("continue-on-error"):
-                here["status"] = ended
+            if ended != "success" and not step.get("continue-on-error"):
+                state["here"]["status"] = ended
 
     def _script(self, script: str, env: dict, state: dict) -> dict:
         files = state["files"]

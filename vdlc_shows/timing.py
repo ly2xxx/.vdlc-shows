@@ -11,6 +11,7 @@ CHARS_PER_SECOND = 4.2   # Chinese
 BREATH = 0.35   # after every line
 GAP = 0.4       # between two segments
 LEAD, WALK_OFF, END_CARD = 1.4, 1.6, 3.0   # walking on before the set, walking off after it, and the last screen
+EDGES = (LEAD, WALK_OFF, END_CARD)
 FPS = 24
 OPENING, CLOSING = "“‘（《「『([<", "，。！？、；：”’）》」』…—,.!?;:)]>%"   # what stays with the character after it, and before it
 LATIN = "A-Za-zÀ-ÖØ-öø-ɏ"   # with the accented letters of European names

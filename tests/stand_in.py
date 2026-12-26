@@ -1,6 +1,6 @@
 """Runs an engine command as the workflow does, with stand-ins for the model, the voice, ffmpeg and the mail server.
 
-STAND_IN_FAILS names what must fail, such as "film-zh book-en", "slow-film" to run out of time, "news" for a day without any, or "repeat" for a day after an episode with the first story's news; STAND_IN_CALLS is the folder where it notes what was asked.
+STAND_IN_FAILS names what must fail, such as "film-zh film-short book-en", "slow-film" to run out of time, "news" for a day without any, or "repeat" for a day after an episode with the first story's news; STAND_IN_CALLS is the folder where it notes what was asked.
 """
 import json
 import os
@@ -24,9 +24,16 @@ def chat(prompt, model):
             raise OSError("no answer")
         news = json.loads(prompt.split("\n", 1)[1])   # the newest first
         return {"stories": [{"items": [one["n"]], "title": one["title"], "why": "why", "angle": "angle", "hook": "hook", "joke": "joke"} for one in reversed(news)]}
+    if prompt.startswith("Choose the best moments"):
+        return {"clips": [{"part": 3, "from": 2, "to": 4, "why": "a joke"}, {"part": 1, "from": 4, "to": 4, "why": "a joke"}, {"part": 9, "from": 1, "to": 1}]}
     if "write" in FAILS or any(f"write-{word}" in FAILS and word in prompt for word in ("Lift", "Chair", "zh")):
         return {"title": "Not a script"}
-    return chinese() if "zh" in prompt.splitlines()[0] else english(title="The $(touch hacked) `lift`")
+    if "zh" in prompt.splitlines()[0]:
+        return chinese()
+    script = english(title="The $(touch hacked) `lift`")
+    for segment in script["segments"]:
+        segment["lines"][-1]["beat"] = "big laugh"
+    return script
 
 
 def speaker(show, language):
@@ -38,7 +45,8 @@ def speaker(show, language):
 
 
 def render(stage, sound, frames, out):
-    if f"film-{out.stem.rsplit('-', 1)[-1] if out.stem.endswith('-zh') else 'en'}" in FAILS:
+    kind = out.stem.rsplit("-", 1)[-1]
+    if f"film-{kind if kind in ('zh', 'short') else 'en'}" in FAILS:
         raise OSError("ffmpeg ended with 1: no space left")
     out.write_bytes(b"video" * 1000)
 
@@ -67,7 +75,7 @@ if COMMAND in ("find", "write"):   # each loads only what it needs: some of it i
 elif COMMAND == "voice":
     from vdlc_shows import voice
     voice.speaker = speaker
-elif COMMAND == "film":
+elif COMMAND in ("film", "short"):
     from vdlc_shows import film
     film.render, film.loudness = render, lambda video: "-15.0 LUFS"
 elif COMMAND == "book":

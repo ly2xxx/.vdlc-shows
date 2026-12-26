@@ -4,6 +4,7 @@
 #
 # "/publish" uploads the video that the pull request's run made, private. "/publish public" makes it public, or uploads it public when it isn't there yet.
 # "/publish refilm" records and films the episode again with today's code, and uploads that. Words after any of these become its title.
+# The Short of a new episode is uploaded with it, always private. "/publish short", with public, refilm and a title as above, is only about the Short.
 # An episode without a pull request of its own is posted by its name, with Run workflow: it is filmed on the spot, and the run's page has the answer.
 # The script and the facts are the default branch's once the episode is there, before that the pull request's; the code is always the default branch's.
 #
@@ -27,6 +28,10 @@ on:
         type: string
       refilm:
         description: "Without a comment: film it again, even when an earlier video is there"
+        default: false
+        type: boolean
+      short:
+        description: "Without a comment: only the Short, and not the episode's video"
         default: false
         type: boolean
       public:
@@ -89,6 +94,7 @@ jobs:
           COMMENT_ID: ${{ inputs.pull == '' && github.event.comment.id || '' }}
           EPISODE: ${{ inputs.episode }}
           REFILM: ${{ inputs.refilm }}
+          SHORT: ${{ inputs.short }}
         run: |
           stop() { echo "problem=$1" >> "$GITHUB_OUTPUT"; echo "$1" >&2; exit 1; }
           if [ -z "$PULL" ]; then
@@ -109,11 +115,25 @@ jobs:
             git checkout -q FETCH_HEAD -- "$folder" || stop "the pull request has no English episode"
           fi
           echo "folder=$folder" >> "$GITHUB_OUTPUT"
-          if [ "$REFILM" = true ] || [[ "${COMMENT%%$'\n'*}" =~ ^/publish[[:space:]]+(public[[:space:]]+)?refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          words="${COMMENT%%$'\n'*}"
+          if [ "$REFILM" = true ] || [[ "$words" =~ ^/publish[[:space:]]+((public|short)[[:space:]]+){0,2}refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [[ "$words" =~ ^/publish[[:space:]]+((public|refilm)[[:space:]]+){0,2}short([[:space:]]|$) ]]; then SHORT=true; fi
           run=$(gh api "repos/$REPO/pulls/$PULL/commits?per_page=100" --jq '.[].commit.message' | sed -n "s#^.*Run: https://github.com/$REPO/actions/runs/\([0-9]*\)\$#\1#p" | tail -1)
           if [ -z "$run" ]; then stop "the pull request doesn't say which run made its video"; fi
+          gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
+          short=$(jq -c --arg name "$SHOW_PREFIX-$name-short-en" '[.artifacts[] | select(.name == $name and (.expired | not))] | first // empty' "$RUNNER_TEMP/artifacts.json")
+          if [ -n "$short" ]; then
+            if gh api "repos/$REPO/actions/artifacts/$(jq -r .id <<< "$short")/zip" > "$RUNNER_TEMP/short.zip" &&
+              unzip -p "$RUNNER_TEMP/short.zip" "$SHOW_PREFIX-$name-short.mp4" > "$RUNNER_TEMP/$SHOW_PREFIX-$name-short.mp4"; then
+              echo "short=$RUNNER_TEMP/$SHOW_PREFIX-$name-short.mp4" >> "$GITHUB_OUTPUT"
+            else short=""; fi   # the episode goes on without it
+          fi
+          if [ "$SHORT" = true ]; then
+            if [ -z "$short" ]; then stop "there is no Short from this episode's run, or its 30 days are over. Reply \"/publish short refilm\" to film one"; fi
+            exit 0
+          fi
           # the first name is today's; before the engine, a run kept everything in one artifact
-          file=$(gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" | jq -c --arg name "$SHOW_PREFIX-$name" '[.artifacts[] | select(.name == $name + "-video-en" or .name == $name)] | sort_by(.name) | last // empty')
+          file=$(jq -c --arg name "$SHOW_PREFIX-$name" '[.artifacts[] | select(.name == $name + "-video-en" or .name == $name)] | sort_by(.name) | last // empty' "$RUNNER_TEMP/artifacts.json")
           if [ -z "$file" ]; then stop "the run that made this episode kept no English video"; fi
           if [ "$(jq -r .expired <<< "$file")" = true ]; then stop "the video is gone: GitHub keeps it for 30 days. Reply \"/publish refilm\" to film it again"; fi
           gh api "repos/$REPO/actions/artifacts/$(jq -r .id <<< "$file")/zip" > "$RUNNER_TEMP/video.zip"
@@ -130,6 +150,8 @@ jobs:
         env:
           FOLDER: ${{ steps.episode.outputs.folder }}
           VIDEO: ${{ steps.episode.outputs.video }}
+          SHORT_VIDEO: ${{ steps.episode.outputs.short }}
+          SHORT: ${{ inputs.short }}
           PUBLIC: ${{ inputs.public }}
           REFILM: ${{ inputs.refilm }}
           TITLE: ${{ inputs.title }}
@@ -143,8 +165,10 @@ jobs:
             how=(--title="$TITLE")
             if [ "$PUBLIC" = true ]; then how+=(--public); fi
             if [ "$REFILM" = true ]; then how+=(--refilm); fi
+            if [ "$SHORT" = true ]; then how+=(--short); fi
           fi
           if [ -n "$VIDEO" ]; then how+=(--video "$VIDEO"); fi
+          if [ -n "$SHORT_VIDEO" ]; then how+=(--short-video "$SHORT_VIDEO"); fi
           python -m vdlc_shows youtube --show "$SHOW" --episode "$FOLDER" "${how[@]}" --out "$RUNNER_TEMP/done.md"
       - name: Answer on the pull request
         if: env.PULL != ''

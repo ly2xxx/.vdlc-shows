@@ -6,6 +6,7 @@
     python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
     python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story   # voice/ and timing.json
     python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # the video, once the voice is there
+    python -m vdlc_shows short --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story   # its best parts as an upright video, for a show with `short`
     python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # script.md, the PDF and cover.jpg
     python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out   # what was made, for the pull request, the issue and the run's page
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
@@ -32,9 +33,9 @@ def _check(args: argparse.Namespace) -> int:
 
 
 def _settings(args: argparse.Namespace) -> int:
-    """NAME=value lines for the workflow: the show's name and prefix, and those of the repository's variables that are the show's."""
+    """NAME=value lines for the workflow: the show's name and prefix, its longest Short, and those of the repository's variables that are the show's."""
     show = settings.load(args.show)
-    print(f"SHOW_NAME={' '.join(show.name.split())}\nSHOW_PREFIX={show.prefix}")
+    print(f"SHOW_NAME={' '.join(show.name.split())}\nSHOW_PREFIX={show.prefix}\nSHOW_SHORT={show.short}")
     variables = json.loads(os.environ.get("VARIABLES") or "{}")
     for setting in ("MODEL", "LANGUAGE", "YOUTUBE_CHANNEL", "VOICE", *(f"VOICE_{language}" for language in settings.LANGUAGES)):
         name = show.variable(setting)
@@ -99,6 +100,15 @@ def _film(args: argparse.Namespace) -> int:
     return 0
 
 
+def _short(args: argparse.Namespace) -> int:
+    from . import episode, film, short
+    video, best = film.make_short(settings.load(args.show), args.episode)
+    say(f"**{video.name}**: " + ", ".join(filter(None, (timing.clock(short.length(best)), f"{video.stat().st_size / 1e6:.1f} MB", film.loudness(video)))))
+    for segment in best["segments"]:
+        say(f"- {episode.said(segment['hook'])}: {episode.said(segment['lines'][-1]['text'])}")
+    return 0
+
+
 def _book(args: argparse.Namespace) -> int:
     from . import book
     out, pages = book.make(settings.load(args.show), args.episode)
@@ -123,8 +133,8 @@ def _mail(args: argparse.Namespace) -> int:
 
 def _youtube(args: argparse.Namespace) -> int:
     from . import youtube
-    public, again, title = youtube.asked(args.comment) if args.comment is not None else (args.public, args.refilm, args.title)
-    text = youtube.publish(settings.load(args.show), args.episode, args.video, public, again, title)
+    want = youtube.asked(args.comment) if args.comment is not None else youtube.Asked(args.short, args.public, args.refilm, args.title)
+    text = youtube.publish(settings.load(args.show), args.episode, args.video, want, args.short_video)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
     say(text)
@@ -163,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
     write.add_argument("--made", type=Path, required=True)
     write.add_argument("--issue", type=Path, help="the issue's text: when no script passes, go on to its next stories, up to the third")
     for name, run, text in (("voice", _voice, "record an episode's script"), ("film", _film, "film an episode whose voice is recorded"),
+                            ("short", _short, "film the best parts of an episode as a Short, once its voice is recorded"),
                             ("book", _book, "make an episode's script book")):
         command(name, run, text).add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json")
     report = command("report", _report, "say what was made, for a person to read")
@@ -177,7 +188,9 @@ def main(argv: list[str] | None = None) -> int:
     tube = command("youtube", _youtube, "post an episode's video on the show's YouTube channel, private unless you say so")
     tube.add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json and facts.json")
     tube.add_argument("--video", type=Path, help="without it, the episode is filmed now, unless it is already there")
-    tube.add_argument("--comment", help='the reply on the pull request: "/publish", then public, refilm and a title, all optional')
+    tube.add_argument("--short-video", type=Path, help="the episode's Short: a new episode takes it along, private")
+    tube.add_argument("--comment", help='the reply on the pull request: "/publish", then short, public, refilm and a title, all optional')
+    tube.add_argument("--short", action="store_true", help="without --comment: only the Short")
     tube.add_argument("--refilm", action="store_true", help="without --comment: film it again and post that, even when an earlier one is there")
     tube.add_argument("--public", action="store_true", help="without --comment: for everyone to see")
     tube.add_argument("--title", default="", help="without --comment: another title than the script's")

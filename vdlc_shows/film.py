@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from . import settings, sfx, timing
+from . import settings, sfx, short, timing
 
 
 def mouth(voice: np.ndarray, frames: int) -> list[bool]:
@@ -46,10 +46,12 @@ def loud(sound: np.ndarray, gain: float = 2.0, knee: float = 0.5, top: float = 0
     return (np.sign(sound) * np.where(size > knee, over, size)).astype(np.float32)
 
 
-def mix(folder: Path, script: dict) -> tuple[np.ndarray, list[bool]]:
-    """(the whole sound, one bool a frame for the mouth): the voice on each line, the room on each beat, applause on and off."""
-    end = timing.LEAD + timing.length(script)
-    seconds = end + timing.WALK_OFF + timing.END_CARD
+def mix(folder: Path, script: dict, edges: tuple[float, float, float] = timing.EDGES) -> tuple[np.ndarray, list[bool]]:
+    """(the whole sound, one bool a frame for the mouth): the voice on each line, the room on each beat, applause on and off.
+    `edges` are the seconds of walking on, walking off and the last screen."""
+    lead, walk_off, last = edges
+    end = lead + timing.length(script)
+    seconds = end + walk_off + last
     frames = round(seconds * timing.FPS)
     samples = frames * sfx.RATE // timing.FPS
     voice, room = np.zeros(samples + sfx.RATE, np.float32), np.zeros(samples + sfx.RATE, np.float32)
@@ -59,9 +61,10 @@ def mix(folder: Path, script: dict) -> tuple[np.ndarray, list[bool]]:
         sound = sound[:max(0, len(track) - first)]
         track[first:first + len(sound)] += sound
 
-    put(room, 0.0, sfx.applause(timing.LEAD + 1.2, 240, 11))
+    welcome = sfx.applause(lead + 1.2, 240, 11)
+    put(room, 0.0, welcome if walk_off else welcome * np.linspace(0.45, 0, len(welcome)))   # softly when he doesn't walk: he is talking already
     for row in timing.timeline(script):
-        line, start = row["line"], timing.LEAD + row["start"]
+        line, start = row["line"], lead + row["start"]
         said, rate = sf.read(Path(folder) / line["voice_file"], dtype="float32")
         if rate != sfx.RATE:
             raise ValueError(f"{line['voice_file']} is at {rate} Hz, not {sfx.RATE}")
@@ -70,7 +73,7 @@ def mix(folder: Path, script: dict) -> tuple[np.ndarray, list[bool]]:
         sound = sfx.cue(beat, timing.beat_seconds(beat))
         if sound is not None:
             put(room, start + line["speech"] + 0.08, sound)
-    goodbye = sfx.cheer(timing.WALK_OFF + timing.END_CARD, 12)
+    goodbye = sfx.cheer(walk_off + last, 12)
     put(room, end - 0.3, goodbye * np.linspace(1, 0, len(goodbye)) ** 0.5)
     return loud(voice[:samples] * 0.9 + room[:samples] * 1.05 + sfx.room_tone(samples)), mouth(voice, frames)
 
@@ -115,17 +118,34 @@ def loudness(video: Path) -> str:
     return found[-1] if found else ""
 
 
-def make(show: settings.Show, folder: Path) -> Path:
-    """Film the folder's script.json with its recorded voice, as <prefix>-<episode>.mp4 beside it."""
-    folder = Path(folder).resolve()
+def _recorded(folder: Path) -> dict:
     script = json.loads((folder / "script.json").read_text(encoding="utf-8"))
     if not timing.apply_timing(folder, script):
         raise ValueError(f"{folder.name} has no timing.json: record the voice first")
-    sound, is_open = mix(folder, script)
-    stage = show.module("stage").Show(script)
+    return script
+
+
+def _film(stage, name: str, folder: Path, script: dict, edges: tuple[float, float, float], out: Path) -> Path:
+    sound, is_open = mix(folder, script, edges)
     if abs(stage.duration - len(is_open) / timing.FPS) > 0.1:
-        raise ValueError(f"the stage's Show lasts {stage.duration:.1f} seconds and the sound {len(is_open) / timing.FPS:.1f}: its timing must come from vdlc_shows.timing")
+        raise ValueError(f"the stage's {name} lasts {stage.duration:.1f} seconds and the sound {len(is_open) / timing.FPS:.1f}: its timing must come from vdlc_shows.timing")
     stage.mouth = is_open
-    out = folder / f"{show.prefix}-{folder.name}.mp4"
     render(stage, sound, len(is_open), out)
     return out
+
+
+def make(show: settings.Show, folder: Path) -> Path:
+    """Film the folder's script.json with its recorded voice, as <prefix>-<episode>.mp4 beside it."""
+    folder = Path(folder).resolve()
+    script = _recorded(folder)
+    return _film(show.module("stage").Show(script), "Show", folder, script, timing.EDGES, folder / f"{show.prefix}-{folder.name}.mp4")
+
+
+def make_short(show: settings.Show, folder: Path) -> tuple[Path, dict]:
+    """Film the best parts of the set, upright, as <prefix>-<episode>-short.mp4 beside it. Gives also what is in it."""
+    folder = Path(folder).resolve()
+    script = _recorded(folder)
+    if not short.wanted(show, script):
+        raise ValueError(f"no Short: {'only an English set has one' if show.short else 'show.toml has no short'}")
+    best = short.cut(show, script)
+    return _film(show.module("stage").Short(best), "Short", folder, best, short.EDGES, folder / f"{show.prefix}-{folder.name}-short.mp4"), best
