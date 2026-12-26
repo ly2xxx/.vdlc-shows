@@ -196,3 +196,9 @@ python -m pytest -q
 ```
 
 They need no network, key, mail server or voice model. One of them films a short video when `ffmpeg` is there. `tests/test_rehearsal.py` runs the whole workflow from start to end, with its real scripts and stand-ins for GitHub, the model, the voice and `ffmpeg`; it needs `git` and `jq`.
+
+## Licence
+
+[PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use, the same as the
+[`vdlc-github` plugin](https://github.com/ly2xxx/vdlc-plugin). The Python packages and the voice model that a run downloads
+keep their own licences.
