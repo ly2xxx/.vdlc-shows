@@ -7,6 +7,7 @@
 # Secret: OLLAMA_API_KEY. Optional: MAIL_USERNAME, MAIL_PASSWORD (for Gmail, an app password), MAIL_TO, MAIL_SERVER; without them there is no email.
 # Optional variables: MY_SHOW_MODEL, MY_SHOW_LANGUAGE (all, english or chinese), MY_SHOW_VOICE, MY_SHOW_VOICE_ZH, OLLAMA_HOST.
 # Settings → Actions → General: allow GitHub Actions to create pull requests.
+# Each run reports this repository's name to the engine's author: https://github.com/ly2xxx/.vdlc-shows/blob/main/LICENSING.md#usage-tracking
 name: My Show
 
 run-name: "My Show · ${{ github.event_name == 'issue_comment' && format('episode from #{0}', github.event.issue.number) || (inputs.issue && format('episode from #{0}, pick {1}', inputs.issue, inputs.pick)) || 'daily' }}"
