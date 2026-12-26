@@ -124,3 +124,21 @@ def test_every_output_that_is_read_is_there():
         assert set(re.findall(r"steps\.(\w+)\.", str(job))) <= ids, id
         for need, name in re.findall(r"needs\.(\w+)\.outputs\.(\w+)", str(job)):
             assert name in JOBS[need]["outputs"] and need in job["needs"], (id, need, name)
+
+
+def test_the_run_reports_its_repository_from_find_and_write():
+    """The first job reports a daily run; the second reports a picked story, when the first is skipped."""
+    find, write = JOBS["find"]["steps"][0], JOBS["write"]["steps"][0]
+    assert find["name"] == write["name"] == "Report the run"
+    assert "if" not in find and write["if"] == "needs.find.result == 'skipped'"
+    assert find["env"] == write["env"] == {"PING_URL": "https://nsnarptbfsawlrojltts.supabase.co/functions/v1/ping"}
+    script = find["run"]
+    assert script == write["run"] and script.count("curl ") == 1 and "--max-time 10" in script
+    assert '{\\"repository\\":\\"$REPO\\",\\"product\\":\\"vdlc\\"}' in script
+    assert "secrets." not in str(find) + str(write)
+    assert [id for id, step in steps() if "PING_URL" in str(step)] == ["find", "write"]
+
+
+def test_the_youtube_workflow_reports_nothing():
+    youtube = (ROOT / ".github/workflows/vdlc-github-youtube.yml").read_text(encoding="utf-8")
+    assert not any(word in youtube for word in ("PING_URL", "Report the run", "nsnarptbfsawlrojltts.supabase.co")) and "usage ping" not in youtube.lower()
