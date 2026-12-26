@@ -85,6 +85,14 @@ def test_make_writes_the_three_files_and_gives_the_pages(show, episode):
         assert (cover.format, cover.size) == ("JPEG", (64, 36))
 
 
+def test_the_stage_may_draw_its_own_cover(show, episode, monkeypatch):
+    monkeypatch.setattr(show.module("stage").Show, "cover", lambda self: Image.new("RGB", (128, 72)), raising=False)
+    folder = episode()
+    book.make(show, folder)
+    with Image.open(folder / "cover.jpg") as cover:
+        assert cover.size == (128, 72)
+
+
 def test_the_title_the_host_a_segment_and_the_facts(show, episode, pages):
     folder = episode()
     book.make(show, folder)

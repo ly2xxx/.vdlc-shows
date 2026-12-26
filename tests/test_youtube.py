@@ -236,6 +236,16 @@ def test_an_episode_without_a_cover_gets_its_first_scene(tube, folder, episode, 
     assert post(folder, episode) == 0 and tube.covers == {"vid1": b"scene"}
 
 
+def test_the_new_picture_is_the_stages_own_cover_or_its_first_scene(folder, episode, monkeypatch):
+    from PIL import Image
+    show = settings.load(folder)
+    script, stage = {"segments": []}, type("Show", (), {"__init__": lambda self, script: None, "stills": lambda self: [Image.new("RGB", (64, 36), "red")]})
+    monkeypatch.setattr(show.module("stage"), "Show", stage)
+    first = youtube._picture(show, episode, script, new=True)
+    stage.cover = lambda self: Image.new("RGB", (64, 36), "blue")
+    assert first != youtube._picture(show, episode, script, new=True) and youtube._picture(show, episode, script, new=False) == b"cover"
+
+
 def test_only_english_and_only_a_real_video(tube, folder, episode, capsys):
     (folder / "v.mp4").write_bytes(b"")
     assert post(folder, episode) == 2 and "there is no video" in capsys.readouterr().err
@@ -252,6 +262,11 @@ def test_the_words_fit_and_only_addresses_are_sources(folder):
     assert len(text) <= 5000 and text.endswith(youtube.MADE_WITH) and "Story 0\n" in text and re.search(r"Story \d+\nhttps://\S+\n\n" + re.escape(youtube.MADE_WITH), text)
     assert youtube.sources({"sources": [{"title": "a", "url": "javascript:x"}, {"title": "", "url": "https://a.example"}]}) == "https://a.example" and youtube.sources({}) == ""
     assert "Sources" not in youtube.description(SCRIPT, {})
+    tagged = SCRIPT | {"hashtags": ["Kettle", "HotWater", "Comedy"]}
+    assert youtube.description(tagged, FACTS) == youtube.description(SCRIPT, FACTS) + "\n\n#Kettle #HotWater #Comedy"
+    text = youtube.description(tagged, many)
+    assert len(text) <= 5000 and text.endswith(youtube.MADE_WITH + "\n\n#Kettle #HotWater #Comedy")   # sources make room for them
+    assert youtube.description(SCRIPT | {"hashtags": ["not one", "2026", 7, "<b>"]}, FACTS) == youtube.description(SCRIPT, FACTS)   # by a person's hand
 
 
 def test_filmed_again_it_is_a_new_video_and_the_old_one_is_named(tube, folder, episode, monkeypatch, capsys):

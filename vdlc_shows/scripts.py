@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 
 from . import numbers, timing   # as modules: Python has a "numbers" of its own
-from .settings import Show
+from .settings import HASHTAG, Show
 
 MOODS = ("happy", "excited", "shock", "deadpan")
 SEGMENTS, LINES, END_LINES, ADAPTED = (6, 9), (1, 4), (1, 3), (5, 16)
+GAP = r"[\s'’&_-]*"   # what may stand between a hashtag's words in the news, but not the end of a sentence
+HASHTAGS = 2   # of the story; YouTube shows three with a video, and the show has its own
 NAME = re.compile(r"\b[A-Z][A-Za-z'’-]*\b")
 COMMON = set("""I I'm I've I'd I'll A An And Are Aloud As At Back Be Because But Can Comment Did Do Does Even Every Everybody Everyone Folks For From Gentlemen God
 Good Evening He Her Here Hey His House How However If In Is It It's Its Just Ladies Let Listen Look Ma'am Madam Maybe My Never No Nobody Not Nothing
@@ -61,6 +64,24 @@ def proof(show: Show, facts: object) -> list[str]:
     out = [re.sub(r"\((\d{4})-\d\d-\d\d\)$", r"(\1)", text) for _, section in _dicts(sections) for text in _strings([section.get("title"), section.get("lines")])]
     more = getattr(show.module("checks"), "proof", None)
     return out + (list(more(facts)) if more and isinstance(facts, dict) else [])
+
+
+def _folded(text: str) -> str:
+    """In small letters without accents: people search for Vinicius and Vinícius."""
+    return "".join(letter for letter in unicodedata.normalize("NFKD", text) if not unicodedata.combining(letter)).casefold()
+
+
+def hashtags(show: Show, wanted: object, facts: object) -> list[str]:
+    """The first of the model's hashtags that the news has as whole words, then the show's own, without "#".
+    Another one is only left out: a hashtag is no reason to refuse a set."""
+    news, tags = _folded(" ".join(proof(show, facts))), {}
+    for text in _strings(wanted):
+        tag = "".join(word[0].upper() + word[1:] for word in re.findall(r"[^\W_]+", text))   # "Premier League" as PremierLeague
+        if len(tags) < HASHTAGS and HASHTAG.fullmatch(tag) and re.search(rf"(?<!\w){GAP.join(map(re.escape, _folded(tag)))}(?!\w)", news):
+            tags.setdefault(_folded(tag), tag)
+    for tag in show.hashtags:
+        tags.setdefault(_folded(tag), tag)
+    return list(tags.values())
 
 
 def _count(value: object, limits: tuple[int, int], where: str, what: str) -> list[str]:
@@ -229,7 +250,7 @@ def tidy(answer: object, cards: dict) -> dict:
     if not isinstance(answer, dict):
         return {}
     script = _only(answer, ("title", "logline"))
-    script |= {key: answer[key] for key in ("end_card", "segments") if key in answer} | {key: answer[key] for key in ("names", "adaptation") if answer.get(key)}
+    script |= {key: answer[key] for key in ("end_card", "segments") if key in answer} | {key: answer[key] for key in ("names", "adaptation", "hashtags") if answer.get(key)}
     if isinstance(script.get("segments"), list):
         script["segments"] = [_only(segment, ("name", "hook", "card", "lines")) for segment in script["segments"]]
         for _, segment in _dicts(script["segments"]):
