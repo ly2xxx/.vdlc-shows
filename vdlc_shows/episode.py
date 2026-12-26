@@ -102,7 +102,7 @@ def report(show: Show, made: Path, out_dir: Path, links: dict | None = None, ski
             raise ValueError(f"{made} has no episode: no script passed its checks")
         title = " / ".join(book.title for book in books)
         cover = _address(books[0].folder / "cover.jpg", "raw") if (books[0].folder / "cover.jpg").is_file() else ""
-        what = ([f'<img src="{cover}" width="480" alt="The first scene">', ""] if cover else []) + [text for book in books for text in (said(book.script["logline"]), "")] + table(books, failed)
+        what = ([f'<img src="{cover}" width="480" alt="The cover">', ""] if cover else []) + [text for book in books for text in (said(book.script["logline"]), "")] + table(books, failed)
         for item in failed:
             what += [f"**No {LANGUAGES[item['language']]} version.** What the checks said of its last try:", "", *(f"- {said(problem)}" for problem in item["problems"][:12]), ""]
         sets = [line for book in books for line in book.set()]

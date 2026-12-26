@@ -200,3 +200,20 @@ def test_tidy_keeps_only_a_scripts_fields(show):
 @pytest.mark.parametrize("answer", ["text", None, [], 5])
 def test_an_answer_that_is_no_object_is_an_empty_script(answer):
     assert scripts.tidy(answer, {}) == {}
+
+
+@pytest.mark.parametrize("wanted, tags", [
+    (["Strava", "Kettle Club", "chair"], ["Strava", "KettleClub"]), (["#strava", "kettle-club"], ["Strava", "KettleClub"]), ("Strava", ["Strava"]),
+    (["Ferrari", "Ket", "YearKettle", "Kettle"], ["Kettle"]),   # not in the news, a part of a word, the words of two sentences
+    (["80", "2026", "", "!", None, 7, {"a": "Strava"}], ["Strava"]), (["Strava", "STRAVA", "Chair"], ["Strava", "Chair"]),
+    (["pitch", "Vinicius", "x" * 40], []), (None, []), (7, [])])   # the pitch is no proof
+def test_hashtags_are_words_of_the_news(show, wanted, tags):
+    assert scripts.hashtags(show, wanted, FACTS) == tags
+
+
+def test_an_accent_is_no_difference_and_the_shows_own_hashtags_come_last(show):
+    from dataclasses import replace
+    facts = {"sections": [{"title": "Loan", "lines": ["Arsenal want Vinícius Júnior."]}]}
+    assert scripts.hashtags(show, ["Vinicius", "Vinícius", "Arsenal", "Junior"], facts) == ["Vinicius", "Arsenal"]
+    assert scripts.hashtags(replace(show, hashtags=("Comedy", "arsenal")), ["Arsenal"], facts) == ["Arsenal", "Comedy"]
+    assert scripts.hashtags(replace(show, hashtags=("Comedy",)), None, {}) == ["Comedy"]

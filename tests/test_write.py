@@ -261,3 +261,14 @@ def test_nothing_from_the_news_or_the_model_can_shape_the_page(desk, monkeypatch
     assert desk(english(), english(), languages=["en"])[0] == 0
     out = capsys.readouterr().out
     assert "## Story 2: &lt;!-- @\u200bnews\n" in out and "  - a &lt;b&gt;problem&lt;/b&gt;\n" in out and "names to read: &lt;i&gt;Name&lt;/i&gt;\n" in out
+
+
+def test_an_english_set_keeps_the_hashtags_that_the_news_has(desk):
+    code, prompts, made = desk(english(hashtags=["Kettle", "Ferrari"]), chinese(hashtags=["Kettle"]))
+    first, second = made["books"]
+    assert code == 0 and len(prompts) == 2 and read(first, "script")["hashtags"] == ["Kettle"] and "hashtags" not in read(second, "script")
+
+
+def test_a_refused_try_shows_the_model_its_hashtags_again(desk):
+    code, prompts, made = desk(english(hashtags=["Kettle"], title=""), english(hashtags=["Kettle"]), chinese())
+    assert code == 0 and '"hashtags": ["Kettle"]' in prompts[1] and read(made["books"][0], "script")["hashtags"] == ["Kettle"]

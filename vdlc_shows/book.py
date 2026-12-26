@@ -225,6 +225,11 @@ def jpeg(image: Image.Image) -> bytes:
     return out.getvalue()
 
 
+def cover(drawn: object, stills: list[Image.Image] | None = None) -> Image.Image:
+    """The picture that stands for the episode in a list: the stage's own `cover()`, or its first scene."""
+    return drawn.cover() if hasattr(drawn, "cover") else (stills or drawn.stills())[0]
+
+
 def _line(pdf: Pdf, book: Book, row: dict) -> None:
     """One line of the set, kept together: what the host acts out, the mood, the words and the sound."""
     line, indent = row["line"], 16 * mm
@@ -326,12 +331,14 @@ def make(show: settings.Show, folder: Path) -> tuple[Path, int]:
     if missing := [file for file in files if not Path(file).is_file()]:
         raise OSError(f"the font {missing[0]} is missing: install {PACKAGES[book.language]}")
     stage = show.module("stage")
-    pictures = stage.Show(script).stills()
+    drawn = stage.Show(script)
+    pictures = drawn.stills()
     if len(pictures) != len(script["segments"]):
         raise ValueError(f"the stage gave {len(pictures)} stills for {len(script['segments'])} segments")
+    front = jpeg(cover(drawn, pictures))
     content, pages = pdf(book, pictures, stage.host_sheet(), files)
     out = folder / f"{show.prefix}-{folder.name}.pdf"
     (folder / "script.md").write_text(text, encoding="utf-8")
-    (folder / "cover.jpg").write_bytes(jpeg(pictures[0]))
+    (folder / "cover.jpg").write_bytes(front)
     out.write_bytes(content)
     return out, pages

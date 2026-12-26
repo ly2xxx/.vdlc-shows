@@ -71,6 +71,9 @@ def ask(show: Show, facts: dict, language: str, source: dict | None = None, adap
         problems, names = scripts.check(show, script, facts, language)
         say(f"- Try {tries}: " + (f"{len(problems)} problem(s)" if problems else "passed") + "".join(f"\n  - {said(problem)}" for problem in problems))
         if not problems:
+            wanted = script.pop("hashtags", None)
+            if language == "en" and (tags := scripts.hashtags(show, wanted, facts)):   # only English episodes are posted
+                script["hashtags"] = tags
             return script, {"problems": [], "names": names, "seconds": round(timing.length(script), 1), "tries": tries}
     return None, {"problems": problems, "tries": TRIES}
 

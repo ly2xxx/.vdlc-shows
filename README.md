@@ -33,7 +33,7 @@ To run a show with it:
 
 | Reply | Does |
 | :-- | :-- |
-| `/publish` | Uploads the video, private, with its title, description, sources, cover, "not made for kids" and the AI label |
+| `/publish` | Uploads the video, private, with its title, description, sources, hashtags, cover, "not made for kids" and the AI label |
 | `/publish public` | Makes that video public and puts the sources in its first comment. If it isn't there yet, it is uploaded public |
 | `/publish A title of your own` | The same with another title; also after `public`, and for a video that is already there |
 | `/publish refilm` | Records and films the episode again with today's code and script, and uploads that. YouTube can't replace a video, so an earlier copy stays until you delete it |
@@ -61,7 +61,7 @@ A show is a folder in a studio repository, such as `shows/my-show`. The engine h
 | `sources.py` | `items(made)`: the news to choose from, without the stories already made. `facts(topic)`: the fact sheet, with its `sections`. `arrange(stories, items, made)`: the final list, also when the model gave none. `mark(topic, facts, day)`: what the pull request's marker says. If it wants, `above(story)` and `below(story)`: its own lines around a pitch |
 | `prompts.py` | `INTRO`: the top of the issue. `topics(items)` and `script(facts, language, source)`: what the model is asked, with the host's character |
 | `checks.py` | `CARDS`: each card's fields and longest texts. `HOOK`: the longest hook. `problems(script, facts, language)`: what only this show checks. If it wants, `proof(facts)`: more texts that count as fact, and `describe(card, language)`: a card in words, for the script book |
-| `stage.py` | `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. A frame is an RGB Pillow image, all of one even size, 24 a second. The times come from `vdlc_shows.timing`: `LEAD` seconds of walking on, `timeline(script)`, then `WALK_OFF` and `END_CARD`. The engine sets the show's `mouth`, one true or false a frame |
+| `stage.py` | `Show(script)` with `duration`, `frame(t)` and `stills()`, and `host_sheet()`. If it wants, `Show.cover()`: the picture that stands for the episode in a list of videos; without it, that is the first scene. A frame is an RGB Pillow image, all of one even size, 24 a second. The times come from `vdlc_shows.timing`: `LEAD` seconds of walking on, `timeline(script)`, then `WALK_OFF` and `END_CARD`. The engine sets the show's `mouth`, one true or false a frame |
 
 Other files in the folder can be imported from these with `from . import look`. [`tests/fixtures/show`](tests/fixtures/show) is a small invented show to copy from. Finished episodes go in the folder's `episodes/`.
 
@@ -72,6 +72,7 @@ prefix = "my-show"        # makes the labels, branches, file names and variables
 languages = ["en", "zh"]     # en, zh or both, the main one first
 seconds = [120, 185]         # the shortest and the longest set
 # min_words = 90             # the fewest words of news a story needs; 0 without it
+# hashtags = ["Comedy"]        # the show's own hashtags, after the story's, without "#"
 # model = "..."              # the text model; deepseek-v4.1-flash:cloud without it
 
 [voices]
@@ -116,7 +117,7 @@ takes one story from that issue. `--pick 2` with `--language` and `--note` does 
 python -m vdlc_shows write --show shows/my-show --pick topic.json --root shows/my-show/episodes --made made.json
 ```
 
-writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`. Its `"about"` is a hidden line with the episode's title, its logline and its sources' titles: in the pull request it tells the next `find` what was told. With `--issue issue.md`, the next stories on that issue have their turn when no script passes, up to the third.
+writes the script in each language, with its facts and its check. The model gets up to three tries; a language that still has problems is left out and named in `made.json`. An English answer may have `"hashtags"`, a list of names from the news without "#": the script keeps the first two that the facts really have, then the show's own, and they end the video's description. Its `"about"` is a hidden line with the episode's title, its logline and its sources' titles: in the pull request it tells the next `find` what was told. With `--issue issue.md`, the next stories on that issue have their turn when no script passes, up to the third.
 
 ```bash
 python -m vdlc_shows voice --show shows/my-show --episode shows/my-show/episodes/<name>

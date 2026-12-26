@@ -206,3 +206,15 @@ def test_a_commands_error_is_the_steps_problem(folder, tmp_path, monkeypatch, ca
     monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output.txt"))
     assert main(["settings", "--show", str(tmp_path / "nothing")]) == 2
     assert capsys.readouterr().err == "error: show.toml is missing\n" and "\nshow.toml is missing\n" in (tmp_path / "output.txt").read_text(encoding="utf-8")
+
+
+def test_hashtags_are_optional_single_words(folder):
+    toml = folder / "show.toml"
+    before = toml.read_text(encoding="utf-8")
+    assert settings.load(folder).hashtags == ()
+    toml.write_text('hashtags = ["Comedy", "StandUp"]\n' + before, encoding="utf-8")
+    assert settings.load(folder).hashtags == ("Comedy", "StandUp")
+    for wrong in ('"Comedy"', '["#Comedy"]', '["Stand up"]', '["2026"]', "[7]"):
+        toml.write_text(f"hashtags = {wrong}\n" + before, encoding="utf-8")
+        with pytest.raises(settings.SettingsError, match="hashtags must be a list of single words"):
+            settings.load(folder)

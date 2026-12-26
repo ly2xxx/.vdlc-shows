@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .episode import said
-from .settings import Show
+from .settings import HASHTAG, Show
 
 KEYS = ("YOUTUBE_CLIENT_ID", "YOUTUBE_CLIENT_SECRET", "YOUTUBE_TOKEN")
 API, UPLOAD, TOKEN = "https://youtube.googleapis.com/youtube/v3/", "https://youtube.googleapis.com/upload/youtube/v3/", "https://oauth2.googleapis.com/token"
@@ -218,7 +218,8 @@ def sources(facts: dict) -> str:
 
 def description(script: dict, facts: dict) -> str:
     question, found = " ".join(_plain(line) for line in script["end_card"][:2]), sources(facts)
-    parts = [_plain(script["logline"]), question, f"Sources:\n{found}" if found else "", MADE_WITH]
+    tags = " ".join(f"#{tag}" for tag in map(str, script.get("hashtags") or ()) if HASHTAG.fullmatch(tag))
+    parts = [_plain(script["logline"]), question, f"Sources:\n{found}" if found else "", MADE_WITH, tags]
     while len(text := "\n\n".join(filter(None, parts))) > DESCRIPTION:
         parts[2] = parts[2].rsplit("\n", 2)[0]   # without its last source
     return text
@@ -231,12 +232,12 @@ def _film(show: Show, folder: Path) -> Path:
 
 
 def _picture(show: Show, folder: Path, script: dict, new: bool) -> bytes:
-    """The episode's cover. Older episodes have none, and a new film needs a new one: it is the first scene, as in the script book."""
+    """The episode's cover. Older episodes have none, and a new film needs a new one, as in the script book."""
     if not new and (folder / "cover.jpg").is_file():
         return (folder / "cover.jpg").read_bytes()
     from . import book, timing
     timing.apply_timing(folder, script)
-    return book.jpeg(show.module("stage").Show(script).stills()[0])
+    return book.jpeg(book.cover(show.module("stage").Show(script)))
 
 
 def publish(show: Show, folder: Path, video: Path | None, public: bool = False, again: bool = False, own: str = "") -> str:

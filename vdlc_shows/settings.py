@@ -15,10 +15,11 @@ from . import words
 
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
 LANGUAGES = {"en": "English", "zh": "Chinese"}
-KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "aloud", "book")
-OPTIONAL = ("model", "min_words", "aloud", "book")
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "hashtags", "aloud", "book")
+OPTIONAL = ("model", "min_words", "hashtags", "aloud", "book")
 ALOUD = {"letters": list, "said": dict, "capitals": list, "readings": dict}   # words the voice gets wrong, and how it should read them
 BOOK = {"intro": list, "notes": dict, "words": dict}   # what a script book says about the show, for each language
+HASHTAG = re.compile(r"(?=.*[^\W\d_])[^\W_]{2,30}")   # letters and digits, not digits alone
 PREFIX = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*")
 
 
@@ -41,6 +42,7 @@ class Show:
     voices: dict[str, str]
     model: str = DEFAULT_MODEL
     min_words: int = 0           # the fewest words of news a story needs
+    hashtags: tuple[str, ...] = ()   # the show's own, after the story's, without "#"
     aloud: dict = field(default_factory=dict)   # words the voice gets wrong: any of ALOUD
     book: dict = field(default_factory=dict)    # for each language, what its script book says: any of BOOK
 
@@ -132,6 +134,8 @@ def _problems(data: dict) -> list[str]:
         problems.append("seconds must be the shortest and the longest set, two rising whole numbers")
     if "min_words" in data and not (type(data["min_words"]) is int and data["min_words"] >= 0):
         problems.append("min_words must be a whole number, 0 or more")
+    if "hashtags" in data and not (isinstance(data["hashtags"], list) and all(isinstance(tag, str) and HASHTAG.fullmatch(tag) for tag in data["hashtags"])):
+        problems.append('hashtags must be a list of single words of letters and digits, without "#"')
     if "aloud" in data:
         problems += _aloud(data["aloud"])
     if "book" in data:
@@ -160,4 +164,4 @@ def load(folder: Path | str) -> Show:
         raise SettingsError(problems)
     return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
                 seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip(),
-                min_words=data.get("min_words", 0), aloud=data.get("aloud", {}), book=data.get("book", {}))
+                min_words=data.get("min_words", 0), hashtags=tuple(data.get("hashtags", ())), aloud=data.get("aloud", {}), book=data.get("book", {}))
