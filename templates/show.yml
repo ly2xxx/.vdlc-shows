@@ -72,7 +72,7 @@ jobs:
       MAIL_SERVER: ${{ secrets.MAIL_SERVER }}
 
   # For a show with its own YouTube channel, set up as templates/youtube.yml says: take the "# " off these lines, and each episode's English video is
-  # uploaded by itself, private. Watch it, then reply "/publish public" on the pull request. If it fails, the pull request says why, and the episode is not harmed.
+  # uploaded by itself, private, and its Short too when the show makes them. Watch it, then reply "/publish public" on the pull request, or "/publish short public" for the Short. If it fails, the pull request says why, and the episode is not harmed.
   # youtube:
   #   name: My Show on YouTube
   #   needs: show

@@ -22,6 +22,8 @@ SCHEDULE = {"event_name": "schedule", "event": {}}
 RUNS = {"daily": ("", SCHEDULE, {}, MAIL),
         "repeat": ("repeat", SCHEDULE, {}, {}),
         "trouble": ("write-Lift voice-en film-zh ping", SCHEDULE, {}, {}),
+        "no short": ("film-short", SCHEDULE, {}, {}),
+        "slow short": ("slow-short", SCHEDULE, {}, {}),
         "no script": ("write", SCHEDULE, {}, {}),
         "one language": ("write-zh book-en pull", SCHEDULE, {}, {}),
         "quiet": ("news", SCHEDULE, {}, {}),
@@ -44,6 +46,10 @@ class Rehearsal:
         for each in (self.calls, tools, folder / "source" / EPISODES):
             each.mkdir(parents=True)
         shutil.copytree(FIXTURE, folder / "source/shows/my", dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+        with (folder / "source/shows/my/show.toml").open("r+", encoding="utf-8") as file:   # this one makes Shorts
+            settings = file.read().replace("seconds = [120, 185]\n", "seconds = [120, 185]\nshort = 45\n")
+            file.seek(0)
+            file.write(settings)
         for args in (("init", "-qb", "main"), ("add", "."), ("commit", "-qm", "the studio"), ("clone", "-q", "--bare", ".", str(folder / "studio.git"))):
             git(*args, at=folder / "source")
         for name, script in {"python": f'shift 2\nexec "{sys.executable}" "{TESTS}/stand_in.py" "$@"', "gh": f'exec "{sys.executable}" "{TESTS}/stand_in_gh.py" "$@"', "sudo": "exit 0", "pip": "exit 0",
@@ -92,7 +98,7 @@ def test_a_daily_run_makes_the_first_story(runs):
     assert git("log", "-1", "--format=%an|%s|%b", branch, at=run.folder / "studio.git").strip() == \
         "github-actions[bot]|Test Night episode: The $(touch hacked) `lift` / 你的腿|From #7. Run: https://github.com/owner/studio/actions/runs/99"
     name = f"test-night-{day}-{LIFT}"
-    assert {each.name for each in run.run.artifacts.iterdir()} == {f"{name}-{kind}-{language}" for kind in ("video", "book") for language in ("en", "zh")} \
+    assert {each.name for each in run.run.artifacts.iterdir()} == {f"{name}-{kind}-{language}" for kind in ("video", "book") for language in ("en", "zh")} | {f"{name}-short-en"} \
         | {"work-script"} | {f"work-{stage}-{language}" for stage in ("voice", "film", "book") for language in ("en", "zh")}
 
 
@@ -129,7 +135,8 @@ def test_the_last_job_the_issue_and_the_pull_request_show_the_same_table(runs):
     run = runs["daily"]
     page, pull, (started, ready) = run.pages["6 · Open the pull request"], run.told("pull.md"), run.comments()
     rows = [line for line in page.splitlines() if line.startswith("|")]
-    assert rows[0] == "|  | English | Chinese |" and rows[2].count("[Download](https://example.test/test-night-") == 2 and rows[3].count("[PDF](https://github.com/owner/studio/blob/test-night/") == 2
+    assert rows[0] == "|  | English | Chinese |" and rows[2].count("[Download](https://example.test/test-night-") == 2 and rows[4].count("[PDF](https://github.com/owner/studio/blob/test-night/") == 2
+    assert re.fullmatch(r"\| \*\*Short\*\* \| \[Download\]\(https://example.test/test-night-[\w-]+-short-en\), 0:\d\d, 0.0 MB: A short hook \+ A short hook \+ A short hook \| – \|", rows[3])
     assert all(line in pull and line in ready for line in rows)
     assert started.startswith("Making story 1, **The Lift Wants a Word**, in English and Chinese\n") and "actions/runs/99" in started
     assert "review [the pull request](https://github.com/owner/studio/pull/8)" in page and "Skipped" not in page and pull.startswith("Test Night: The $(touch hacked) `lift` / 你的腿\n")
@@ -139,7 +146,7 @@ def test_the_last_job_the_issue_and_the_pull_request_show_the_same_table(runs):
 def test_the_emails_have_the_books_first(runs):
     stories, ready = (json.loads(line) for line in runs["daily"].told("mail.txt").splitlines())
     assert stories[0].startswith("Test Night topics ") and stories[1].startswith("The topics issue, to follow the episode or pick another story: https://github.com/owner/studio/issues/7\n") and stories[2] == []
-    assert ready[0] == "Test Night episode: The $(touch hacked) `lift` / 你的腿" and [name.rsplit(".")[-1] for name in ready[2]] == ["pdf", "pdf", "mp4", "mp4"]
+    assert ready[0] == "Test Night episode: The $(touch hacked) `lift` / 你的腿" and [name.rsplit(".")[-1] for name in ready[2]] == ["pdf", "pdf", "mp4", "mp4", "mp4"] and sum(name.endswith("-short.mp4") for name in ready[2]) == 1
 
 
 def test_without_mail_secrets_it_says_so(runs):
@@ -156,10 +163,28 @@ def test_what_fails_never_stops_the_rest(runs):
     assert page.index("## Story 1: The Lift") < page.index("- Try 3: 4 problem(s)\n  - ") < page.index("## Story 2: A Chair")
     assert "::warning title=Test Night::no script for this story; trying story 2" in run.run.logs["2 · Write the script"]
     _, ready, failure = run.comments()
-    assert ready.count("not made, see [the run]") == 2 and ready.count("[PDF](") == 2
+    assert ready.count("not made, see [the run]") == 3 and ready.count("[PDF](") == 2   # two videos and the Short
     assert failure.startswith("### My Show: a stage failed\n\n- **3 · Record the voice (English)**\n\n      the voice model could not be downloaded\n")
     assert "- **4 · Film the video (English)**\n\n      " in failure and "record the voice first\n" in failure and "- **4 · Film the video (Chinese)**\n\n      ffmpeg ended with 1: no space left\n" in failure
     assert "Everything else was made and is in the pull request." in failure and "Reply `/pick <number>`" in failure and run.pages["Report what went wrong"].strip() == failure.strip()
+
+
+def test_the_short_is_made_of_the_chosen_parts(runs):
+    run = runs["daily"]
+    assert "- Clips for the Short, ranked by the model: part 3 (A short hook), part 1 (A short hook)\n" in run.pages["2 · Write the script"]
+    page = run.pages["4 · Film the video (English)"]
+    assert page.index("[Download the video]") < page.index("-short.mp4**: 0:") < page.index("[Download the Short](https://example.test/test-night-") and "Short" not in run.pages["4 · Film the video (Chinese)"]
+    branch = next(name for name in run.branches() if name != "main")
+    script = json.loads(git("show", f"{branch}:{EPISODES}/{branch[11:21]}-{LIFT}/script.json", at=run.folder / "studio.git"))
+    assert script["short"] == [{"part": 3, "from": 2, "to": 4}, {"part": 1, "from": 4, "to": 4}]
+
+
+@pytest.mark.parametrize("name, why", [("no short", "ffmpeg ended with 1: no space left"), ("slow short", "It gave no reason, or ran out of time")])
+def test_a_short_that_fails_costs_nothing_else(runs, name, why):
+    run = runs[name]
+    page, (_, ready) = run.pages["4 · Film the video (English)"], run.comments()
+    assert results(run, skipped="report") and "**The Short was not made.** Everything else goes on.\n\n    " in page and why in page and "[Download the video]" in page
+    assert "| **Short** | not made, see [the run]" in ready and ready.count("[Download](") == 2 and not any("-short-en" in each.name for each in run.run.artifacts.iterdir())
 
 
 def test_no_script_ends_the_run_with_the_reason(runs):
@@ -187,7 +212,7 @@ def test_a_day_without_a_story_ends_well(runs):
 def test_a_video_that_runs_out_of_time_does_not_stop_the_pull_request(runs):
     run = runs["slow"]
     assert run.results == {"find": "success", "write": "success", "voice": "success", "film": "cancelled", "book": "success", "publish": "success", "report": "success"}
-    assert len(run.branches()) == 2 and run.comments()[1].count("not made, see [the run]") == 2
+    assert len(run.branches()) == 2 and run.comments()[1].count("not made, see [the run]") == 3
     assert "\n- **4 · Film the video**: it gave no reason, or ran out of time. See its log.\n\nEverything else was made" in run.comments()[-1]
 
 

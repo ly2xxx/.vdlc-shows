@@ -59,7 +59,7 @@ def test_each_job_has_only_the_permissions_it_needs():
 
 
 def test_everything_that_can_hang_has_a_time_limit():
-    assert all(5 <= job["timeout-minutes"] <= 75 for job in JOBS.values())
+    assert all(5 <= job["timeout-minutes"] <= 95 for job in JOBS.values())
     for id, name in {"write": "Write the script", "voice": "Record the voice", "film": "Film the video", "book": "Make the book"}.items():   # a step's limit fails it, with a reason to report
         step = next(step for step in JOBS[id]["steps"] if step["name"] == name)
         assert step["timeout-minutes"] < JOBS[id]["timeout-minutes"]
@@ -103,7 +103,7 @@ def test_artifacts_can_be_made_again_and_do_not_stay():
     """With `overwrite`, a job that is run again can put its own back."""
     kept = {step["with"]["name"].split("${{")[0] + ("…" if "${{" in step["with"]["name"] else "") if step["with"]["retention-days"] == 1 else step["name"]: step["with"]
             for _, step in steps() if step.get("uses", "").startswith("actions/upload-artifact@")}
-    assert set(kept) == {"work-script", "work-voice-…", "work-film-…", "work-book-…", "work-problem-…", "Keep the video to download", "Keep the book to download"}
+    assert set(kept) == {"work-script", "work-voice-…", "work-film-…", "work-book-…", "work-problem-…", "Keep the video to download", "Keep the Short to download", "Keep the book to download"}
     assert all(one.get("if-no-files-found") == "error" for name, one in kept.items() if name != "work-problem-…")   # nothing goes missing in silence
     assert all(one["overwrite"] is True and one["retention-days"] == (30 if name.startswith("Keep") else 1) for name, one in kept.items())
 

@@ -2,6 +2,7 @@
 #
 # On an episode's pull request, open or merged, reply "/publish" to upload its English video, private. Watch it, then reply "/publish public".
 # Words after either become the title: "/publish A kettle that talks back". "/publish refilm" films the episode again with today's code first.
+# For a show with Shorts, the episode takes its Short along, always private. "/publish short public" makes only the Short public; refilm and a title work there too.
 # For an episode without a pull request of its own, Run workflow with its folder name: it is filmed on the spot.
 #
 # Secrets: YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET, from your Google project, and YOUTUBE_TOKEN_MY_SHOW, a refresh token for this show's channel.
@@ -23,6 +24,10 @@ on:
         type: string
       refilm:
         description: "Film it again, even when it is already on YouTube"
+        default: false
+        type: boolean
+      short:
+        description: "Only the Short, not the episode"
         default: false
         type: boolean
       public:
@@ -62,6 +67,7 @@ jobs:
       pull: ${{ inputs.pull }}
       episode: ${{ inputs.episode }}
       refilm: ${{ inputs.refilm || false }}
+      short: ${{ inputs.short || false }}
       public: ${{ inputs.public || false }}
       title: ${{ inputs.title }}
     secrets:

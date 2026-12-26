@@ -196,10 +196,10 @@ def test_the_words_of_a_language_the_show_leaves_out_may_stay(folder):
 
 
 def test_the_settings_command_gives_only_the_shows_own_variables(folder, monkeypatch, capsys):
-    assert main(["settings", "--show", str(folder)]) == 0 and capsys.readouterr().out == "SHOW_NAME=Test Night\nSHOW_PREFIX=test-night\n"
+    assert main(["settings", "--show", str(folder)]) == 0 and capsys.readouterr().out == "SHOW_NAME=Test Night\nSHOW_PREFIX=test-night\nSHOW_SHORT=0\n"
     monkeypatch.setenv("VARIABLES", json.dumps({"TEST_NIGHT_MODEL": "other:cloud", "TEST_NIGHT_LANGUAGE": " chinese\nPATH=/tmp ", "TEST_NIGHT_VOICE": "", "TEST_NIGHT_VOICE_ZH": "zf_xiaoxiao", "ANOTHER_MODEL": "x", "PATH": "/tmp"}))
     assert main(["settings", "--show", str(folder)]) == 0
-    assert capsys.readouterr().out.splitlines()[2:] == ["TEST_NIGHT_MODEL=other:cloud", "TEST_NIGHT_LANGUAGE=chinese PATH=/tmp", "TEST_NIGHT_VOICE_ZH=zf_xiaoxiao"]
+    assert capsys.readouterr().out.splitlines()[3:] == ["TEST_NIGHT_MODEL=other:cloud", "TEST_NIGHT_LANGUAGE=chinese PATH=/tmp", "TEST_NIGHT_VOICE_ZH=zf_xiaoxiao"]
 
 
 def test_a_commands_error_is_the_steps_problem(folder, tmp_path, monkeypatch, capsys):

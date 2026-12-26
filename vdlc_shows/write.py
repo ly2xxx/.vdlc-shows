@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import llm, scripts, timing, topics
+from . import llm, scripts, short, timing, topics
 from .episode import said
 from .report import output, say, warning
 from .settings import LANGUAGES, Show
@@ -131,6 +131,9 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
             print(f"error: no {LANGUAGES[language]} script passed the checks after {report['tries']} tries", file=sys.stderr)
             continue
         source = source or script
+        if short.wanted(show, script):
+            script["short"], how = short.choose(show, script)
+            say(f"- Clips for the Short, {said(how)}: " + (", ".join(f"part {clip['part']} ({said(script['segments'][clip['part'] - 1]['hook'])})" for clip in script["short"]) or "none"))
         folder = root / (name if language == show.languages[0] else f"{name}-{language}")
         folder.mkdir(parents=True)
         for file, content in (("facts", facts), ("script", script), ("check", report)):

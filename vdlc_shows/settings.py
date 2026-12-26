@@ -15,8 +15,9 @@ from . import words
 
 DEFAULT_MODEL = "deepseek-v4.1-flash:cloud"
 LANGUAGES = {"en": "English", "zh": "Chinese"}
-KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "hashtags", "aloud", "book")
-OPTIONAL = ("model", "min_words", "hashtags", "aloud", "book")
+KEYS = ("name", "host", "prefix", "languages", "seconds", "voices", "model", "min_words", "hashtags", "short", "aloud", "book")
+OPTIONAL = ("model", "min_words", "hashtags", "short", "aloud", "book")
+SHORT = (15, 180)   # seconds: YouTube shows an upright video of up to three minutes as a Short
 ALOUD = {"letters": list, "said": dict, "capitals": list, "readings": dict}   # words the voice gets wrong, and how it should read them
 BOOK = {"intro": list, "notes": dict, "words": dict}   # what a script book says about the show, for each language
 HASHTAG = re.compile(r"(?=.*[^\W\d_])[^\W_]{2,30}")   # letters and digits, not digits alone
@@ -43,6 +44,7 @@ class Show:
     model: str = DEFAULT_MODEL
     min_words: int = 0           # the fewest words of news a story needs
     hashtags: tuple[str, ...] = ()   # the show's own, after the story's, without "#"
+    short: int = 0               # the longest Short in seconds; 0: the show makes none
     aloud: dict = field(default_factory=dict)   # words the voice gets wrong: any of ALOUD
     book: dict = field(default_factory=dict)    # for each language, what its script book says: any of BOOK
 
@@ -136,6 +138,8 @@ def _problems(data: dict) -> list[str]:
         problems.append("min_words must be a whole number, 0 or more")
     if "hashtags" in data and not (isinstance(data["hashtags"], list) and all(isinstance(tag, str) and HASHTAG.fullmatch(tag) for tag in data["hashtags"])):
         problems.append('hashtags must be a list of single words of letters and digits, without "#"')
+    if "short" in data and not (type(data["short"]) is int and SHORT[0] <= data["short"] <= SHORT[1]):
+        problems.append(f"short must be a whole number of seconds from {SHORT[0]} to {SHORT[1]}")
     if "aloud" in data:
         problems += _aloud(data["aloud"])
     if "book" in data:
@@ -164,4 +168,4 @@ def load(folder: Path | str) -> Show:
         raise SettingsError(problems)
     return Show(folder=folder, name=" ".join(data["name"].split()), host=" ".join(data["host"].split()), prefix=data["prefix"], languages=tuple(data["languages"]),
                 seconds=tuple(data["seconds"]), voices={key: value.strip() for key, value in data["voices"].items()}, model=data.get("model", DEFAULT_MODEL).strip(),
-                min_words=data.get("min_words", 0), hashtags=tuple(data.get("hashtags", ())), aloud=data.get("aloud", {}), book=data.get("book", {}))
+                min_words=data.get("min_words", 0), hashtags=tuple(data.get("hashtags", ())), short=data.get("short", 0), aloud=data.get("aloud", {}), book=data.get("book", {}))

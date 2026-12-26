@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
-from . import timing
+from . import short, timing
 from .settings import LANGUAGES, Show
 
 GITHUB = "https://github.com"
@@ -51,22 +51,34 @@ class Made:
         self.script, self.check = _load(self.folder / "script.json"), _load(self.folder / "check.json")
         self.title = " ".join(str(self.script["title"]).split())[:100]
         timing.apply_timing(self.folder, self.script)
-        self.seconds, self.name, self.links = timing.length(self.script), f"{show.prefix}-{self.folder.name}", links
+        self.show, self.seconds, self.name, self.links = show, timing.length(self.script), f"{show.prefix}-{self.folder.name}", links
 
-    def video(self) -> str:
-        file = self.folder / f"{self.name}.mp4"
+    def _film(self, name: str, seconds: float) -> str:
+        file = self.folder / name
         if not file.is_file():
             return "not made, see " + _link("the run", _env("RUN_URL"))
-        whole = timing.LEAD + self.seconds + timing.WALK_OFF + timing.END_CARD
-        return f"{_link('Download', self.links.get(file.name) or _env('RUN_URL'))}, {timing.clock(whole)}, {file.stat().st_size / 1e6:.1f} MB"
+        return f"{_link('Download', self.links.get(name) or _env('RUN_URL'))}, {timing.clock(seconds)}, {file.stat().st_size / 1e6:.1f} MB"
+
+    def video(self) -> str:
+        return self._film(f"{self.name}.mp4", timing.LEAD + self.seconds + timing.WALK_OFF + timing.END_CARD)
+
+    def short(self) -> str:
+        """The Short and what is in it."""
+        if not self.script.get("short") or not short.wanted(self.show, self.script):
+            return "–"
+        try:
+            best = short.cut(self.show, self.script)
+        except ValueError as error:
+            return said(error)
+        return f"{self._film(f'{self.name}-short.mp4', short.length(best))}: {' + '.join(said(segment['hook']) for segment in best['segments'])}"
 
     def book(self) -> str:
         files = [(text, self.folder / name) for text, name in (("PDF", f"{self.name}.pdf"), ("text", "script.md"))]
         return ", ".join(_link(text, _address(file)) for text, file in files if file.is_file()) or "not made, see " + _link("the run", _env("RUN_URL"))
 
-    def cells(self) -> tuple[str, str, str, str]:
+    def cells(self) -> tuple[str, ...]:
         tries, names = self.check.get("tries", 1), self.check.get("names") or []
-        return (self.video(), self.book(), f"passed its checks on try {tries}, about {timing.clock(self.seconds)}", ", ".join(map(said, names)) or "nothing")
+        return (self.video(), self.short(), self.book(), f"passed its checks on try {tries}, about {timing.clock(self.seconds)}", ", ".join(map(said, names)) or "nothing")
 
     def set(self) -> list[str]:
         """Every line of the set, folded away."""
@@ -80,14 +92,16 @@ class Made:
         return [*out, "</details>", ""]
 
 
-ROWS = ("Video", "Script book", "Script", "Read before posting")
-MISSING = ("–", "–", "did not pass its checks", "–")
+ROWS = ("Video", "Short", "Script book", "Script", "Read before posting")
+MISSING = ("–", "–", "–", "did not pass its checks", "–")
 
 
 def table(books: list[Made], failed: list[dict]) -> list[str]:
     """What was made: a column for each language, also for one without a script."""
     columns = [(book.label, book.cells()) for book in books] + [(LANGUAGES[item["language"]], MISSING) for item in failed]
-    lines = [["", *(label for label, _ in columns)], [":--"] * (len(columns) + 1)] + [[f"**{row}**", *(cells[i] for _, cells in columns)] for i, row in enumerate(ROWS)]
+    rows = [[f"**{row}**", *(cells[i] for _, cells in columns)] for i, row in enumerate(ROWS)]
+    rows = [row for row in rows if row[0] != "**Short**" or set(row[1:]) != {"–"}]   # most shows make none
+    lines = [["", *(label for label, _ in columns)], [":--"] * (len(columns) + 1)] + rows
     return [f"| {' | '.join(line)} |" for line in lines] + [""]
 
 
