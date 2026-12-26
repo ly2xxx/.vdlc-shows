@@ -49,3 +49,31 @@ def test_the_engine_names_no_show():
     names = re.compile("bounce.?" "back|safe.?" "mode|nor" "bert|触底反弹|麦克斯|test.?night|(?<!cache: )\\bpip\\b(?! install)", re.I)
     files = [path for folder in ("vdlc_shows", "templates", ".github") for path in (ROOT / folder).rglob("*") if path.is_file() and "__pycache__" not in path.parts]
     assert len(files) > 6 and [path.name for path in files if names.search(path.read_text(encoding="utf-8"))] == []
+
+
+LICENSING_TEXT = """\
+# Licensing
+
+This engine is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for any
+noncommercial use.
+
+## Usage tracking
+
+Every run of a VDLC book, cartoon, guide or show reports the name of the repository it runs in
+(`owner/repo`) and the word `vdlc` to a usage endpoint operated by the licensor. The endpoint
+keeps the name, when it was first and last seen, and how many runs it has made. Nothing else is
+sent: no code, prompts, pictures, documents, secrets or keys. The name of a private repository
+is reported too.
+
+This report is a condition of use and can't be turned off. If you don't agree, don't run the
+workflows. The record shows how widely vdlc is used. To have a repository's record removed,
+contact [ly2xxx on GitHub](https://github.com/ly2xxx).
+"""
+
+
+def test_the_usage_notice_is_where_users_read_it():
+    text, opening = read("LICENSING.md"), read("templates/show.yml").split("name:", 1)[0]
+    assert text == LICENSING_TEXT
+    assert all(phrase in text for phrase in ("## Usage tracking", "`owner/repo`", "`vdlc`", "Nothing else is", "private repository", "can't be turned off"))
+    assert read("README.md").count("Each run reports its repository's name: [Usage tracking](LICENSING.md#usage-tracking).") == 1
+    assert "# Each run reports this repository's name to the engine's author: https://github.com/ly2xxx/.vdlc-shows/blob/main/LICENSING.md#usage-tracking\n" in opening

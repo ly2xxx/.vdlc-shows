@@ -202,3 +202,5 @@ They need no network, key, mail server or voice model. One of them films a short
 [PolyForm Noncommercial 1.0.0](LICENSE): free for any noncommercial use, the same as the
 [`vdlc-github` plugin](https://github.com/ly2xxx/vdlc-plugin). The Python packages and the voice model that a run downloads
 keep their own licences.
+
+Each run reports its repository's name: [Usage tracking](LICENSING.md#usage-tracking).
