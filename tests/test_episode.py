@@ -176,3 +176,15 @@ def test_the_report_command(made, folder, tmp_path, capsys):
     assert "[Download](https://example.com/video)" in text and "**Skipped:** the email. the tests." in text
     links.write_text("[]", encoding="utf-8")
     assert main(command) == 2 and "must be an object" in capsys.readouterr().err
+
+
+def test_no_page_link_without_the_file(made, report):
+    assert not any("How this episode" in text for text in report(made()).values())
+
+
+def test_the_page_is_linked_under_the_table_when_present(made, report, tmp_path):
+    made()
+    (tmp_path / "episodes/printer/how-it-was-made.md").write_text("# How", encoding="utf-8")
+    pages = report(made())
+    line = "\n\n[How this episode was made](https://github.com/o/r/blob/test-night/printer-7.1/episodes/printer/how-it-was-made.md): every step, try, rule and question to the model, and the fact behind each line.\n"
+    assert all(line in pages[name] and pages[name].index("| **Read before posting**") < pages[name].index(line) for name in ("pr.md", "report.md", "summary.md"))
