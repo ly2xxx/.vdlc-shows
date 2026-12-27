@@ -7,7 +7,8 @@ import re
 import numpy as np
 import pytest
 from test_film import _one_applause as _one_applause, ffmpeg as ffmpeg, level, recorded as recorded
-from vdlc_shows import film, llm, settings, sfx, short, timing
+from vdlc_shows import film, llm, settings, sfx, short, timing, trace
+from vdlc_shows.record import Notes
 from vdlc_shows.__main__ import main
 
 PARTS = [("One", [(10, ""), (10, "audience laughs")]), ("Two", [(5, ""), (5, "big laugh"), (4, "audience laughs")]), ("Three", [(20, ""), (30, "big laugh")]),
@@ -97,6 +98,27 @@ def test_the_question_shows_the_whole_set(show):
 def test_the_models_ranking_is_kept_without_what_is_no_clip(show, model):
     asked = model({"clips": [{"part": 2, "to": 3, "needs": "nothing", "why": "x"}, {"part": 3, "to": 2}, {"part": 2, "to": 2}, {"part": 1, "to": 2}, "?", {"to": 2}]})
     assert short.choose(show, a_set()) == ([clip(2, 1, 3), clip(1, 1, 2)], "ranked by the model") and len(asked) == 1
+
+
+@pytest.fixture
+def noted(show, tmp_path, monkeypatch):
+    """The spans that choosing the clips of a set leaves in the notes, without the command's own; the model gives these answers."""
+    def run(*answers):
+        left = iter(answers)
+        monkeypatch.setenv("RUN_NOTES", str(tmp_path / "notes"))
+        monkeypatch.setenv("OLLAMA_API_KEY", "key-word")
+        monkeypatch.setattr(short, "WAIT", 0)
+        monkeypatch.setattr(llm, "_send", lambda prompt, name, timeout: {"message": {"content": json.dumps(next(left))}})
+        with trace.stage("write"):
+            short.choose(show, a_set())
+        return Notes.model_validate_json((tmp_path / "notes/2-write.json").read_text(encoding="utf-8")).spans[1:]
+    return run
+
+
+def test_the_model_call_and_clips_are_recorded(noted):
+    choose, call = noted({"clips": [{"part": 2, "to": 3, "needs": "nothing", "why": "the best\ntwist"}, {"part": 1, "to": 2}]})
+    assert choose.name == "Choose the Short's clips" and choose.attributes == {"how": "ranked by the model", "clips": ["part 2, lines 1 to 3: the best twist", "part 1, lines 1 to 2"]}
+    assert (call.name, call.parent_id) == ("Ask the model", choose.span_id) and "twist" in str(call.call.answer) and len(call.call.prompt) == call.call.prompt_letters > 100
 
 
 def test_a_clip_always_has_its_set_up(show, model):

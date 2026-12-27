@@ -5,7 +5,7 @@ import datetime as dt
 import json
 import re
 
-from . import llm
+from . import llm, trace
 from .episode import said
 from .report import warning
 from .settings import LANGUAGES, Show
@@ -16,6 +16,7 @@ PITCH = ("why", "angle", "hook", "joke")
 LABELS = {"why": "Why it's hot", "angle": "Comedy angle", "hook": "Hook", "joke": "Sample joke"}
 WORDS = {"english": "en", "en": "en", "英文": "en", "英语": "en", "chinese": "zh", "zh": "zh", "mandarin": "zh", "中文": "zh", "汉语": "zh"}
 ALL = ("all", "both", "bilingual", "双语")
+ARTICLES = "the question holds the text of articles that are not this episode's"   # why it is not shown in the run's notes
 SAMPLE = 60     # words of each item's text the model gets, to tell a repeat
 REPEATS = """Find repeats
 A daily comedy show makes one episode a day about one news story. Below are its last episodes and today's stories (JSON).
@@ -125,12 +126,14 @@ def suggest(show: Show, items: list[dict], made: list[str]) -> list[dict]:
     stories = []
     if items and llm.available():
         prompt = show.module("prompts").topics(items)
-        try:
-            stories = _chosen(llm.chat_json(prompt, show.text_model), items, show.min_words)
-            if not stories:
-                warning(f"{show.name} topics", "the model chose no story with enough facts, so the list is made without it")
-        except Exception as error:   # the service, not the show
-            warning(f"{show.name} topics", f"the model did not answer ({type(error).__name__}), so the list is made without it")
+        with trace.span("Choose the stories", private=ARTICLES):
+            try:
+                stories = _chosen(llm.chat_json(prompt, show.text_model), items, show.min_words)
+                if not stories:
+                    warning(f"{show.name} topics", "the model chose no story with enough facts, so the list is made without it")
+            except Exception as error:   # the service, not the show
+                trace.failed(f"the model did not answer ({type(error).__name__})")
+                warning(f"{show.name} topics", f"the model did not answer ({type(error).__name__}), so the list is made without it")
     return show.module("sources").arrange(stories, items, made)[:STORIES]
 
 
@@ -146,10 +149,16 @@ def repeats_last(show: Show, stories: list[dict], items: list[dict], made: list[
     """The day's stories with those that tell a recent episode's news again at the end, marked with its title, so that the first one is new."""
     if not stories or not episodes or not llm.available():
         return stories
+    with trace.span("Find repeats", private=ARTICLES):
+        return _repeats_last(show, stories, items, made, episodes)
+
+
+def _repeats_last(show: Show, stories: list[dict], items: list[dict], made: list[str], episodes: list[dict]) -> list[dict]:
     prompt = _repeat_prompt(stories, items, episodes)
     try:
         answer = llm.chat_json(prompt, show.text_model)
     except Exception as error:   # the service, not the show
+        trace.failed(f"the model did not answer ({type(error).__name__})")
         warning(f"{show.name} repeats", f"the model did not answer ({type(error).__name__}), so a story may tell the last episode's news again")
         return stories
     same = answer.get("same") if isinstance(answer, dict) else None

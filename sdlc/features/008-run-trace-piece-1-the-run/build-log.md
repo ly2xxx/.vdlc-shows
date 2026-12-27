@@ -35,3 +35,22 @@ Deviations:
 - What a bare span leaves out has a default in `Span`, so that a file with such a span can be read again.
 - `Span` has the field `private` itself, so no wrapper around it is needed. `Call.answer` may also be text: the model's words when they were not the JSON that was asked for.
 - `Call.prompt_letters` and `prompt_sha256` are always those of the whole question.
+
+## Phase 3: LiteLLM (chapter 4): one door to the model.
+
+Status: done.
+
+Files: `vdlc_shows/llm.py`, `vdlc_shows/trace.py`, `vdlc_shows/topics.py`, `vdlc_shows/short.py`, `vdlc_shows/write.py`, `tests/stand_in.py`, `tests/conftest.py`, `tests/test_llm.py`, `tests/test_topics.py`, `tests/test_short.py`, `tests/test_write.py`, `tests/test_trace.py`.
+
+Every question goes through `llm.chat_json`, which opens "Ask the model" and notes the question, the answer, the tokens and the number of requests; the request itself is `llm._send`. When the notes are saved, a private question loses its words, and one that begins with an earlier question keeps only the rest.
+
+- `python -m pytest tests/test_llm.py tests/test_topics.py tests/test_short.py tests/test_write.py tests/test_trace.py tests/test_record.py tests/test_rehearsal.py -v`: 229 passed.
+
+Deviations:
+
+- There is one way to hide a question, `private`, with the reason in it. It keeps the length and the fingerprint, as the design says for other articles' text; the plan would have emptied both for a story without an episode and used a second mark for articles.
+- A story is made public with `story.private = ""`, so `trace.mark_public` is not needed. The call is filled in by `llm.py` itself, so `trace.py` has no helpers for it.
+- `continues` names the first question with the same words, not the latest, so its text is always whole there.
+- The spans are "Story 2" and "Try 1", with the story's title and the language as attributes.
+- `Call`, `Event` and `Span` are made with `model_construct`, unchecked: they are checked when they are saved, so an odd text can't stop a step.
+- `tests/conftest.py`: `RUN_NOTES` is one of the variables that every test starts without. The fixture of `test_write.py` replaces `_send` when notes are saved.

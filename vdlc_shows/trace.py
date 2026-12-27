@@ -46,8 +46,8 @@ def trace_id() -> str:
 def span(name: str, private: str = "", **attributes: object) -> Iterator[Span]:
     """A step: everything inside `with trace.span("Try 1"):` belongs to it. An error that passes through is noted and goes on its way."""
     whole = trace_id()
-    one = Span(name=name, trace_id=whole, span_id=secrets.token_hex(8), parent_id=_open[-1].span_id if _open else whole[:16], start_time=now(), private=private)
-    one.attributes |= attributes   # checked when it is saved, like all that comes later: a wrong note never stops a step
+    one = Span.model_construct(name=name, trace_id=whole, span_id=secrets.token_hex(8), parent_id=_open[-1].span_id if _open else whole[:16], start_time=now(), private=private)
+    one.attributes |= attributes   # all of it is checked when it is saved, not here: a wrong note never stops a step
     _spans.append(one)
     _open.append(one)
     _save()
@@ -72,7 +72,7 @@ def note(**attributes: object) -> None:
 def event(name: str, text: object) -> None:
     """Something that happened at one moment of the open step."""
     if _open:
-        _open[-1].events.append(Event(name=name, timestamp=now(), attributes={"text": str(text)}))
+        _open[-1].events.append(Event.model_construct(name=name, timestamp=now(), attributes={"text": str(text)}))
 
 
 def failed(why: object) -> None:
@@ -116,6 +116,28 @@ def _checked(one: Span) -> Span:
     return Span(**{name: getattr(one, name) for name in BARE})
 
 
+def _private(one: Span) -> bool:
+    """Whether this step, or a step around it, says why its question may not be shown."""
+    around = {other.span_id: other for other in _spans}
+    while one and not one.private:
+        one = around.get(one.parent_id)
+    return bool(one)
+
+
+def _shown(one: Span, asked: list[Span]) -> Span:
+    """The step as others may read it: no words of a private question, and words that open two questions only once. `asked` has the whole ones."""
+    if not one.call:
+        return one
+    call, first = one.call.model_copy(), None
+    if _private(one):
+        call.prompt = ""
+    elif first := next((other for other in asked if call.prompt.startswith(other.call.prompt)), None):
+        call.continues, call.prompt = first.span_id, call.prompt[len(first.call.prompt):]
+    elif call.prompt:
+        asked.append(one)
+    return one.model_copy(update={"call": call})
+
+
 def _secrets() -> list[str]:
     """What must never be read: the keys and addresses of this run, as they are and as JSON writes them, the longest first."""
     values = [value.strip() for name, value in os.environ.items() if name.endswith(SECRET) or name in ADDRESSES]
@@ -140,10 +162,11 @@ def _save() -> None:
     if not _file:
         return
     try:
-        notes = Notes(trace_id=trace_id(), run_url=os.environ.get("RUN_URL", ""), spans=[_checked(one) for one in _spans])
+        asked: list[Span] = []
+        notes = Notes(trace_id=trace_id(), run_url=os.environ.get("RUN_URL", ""), spans=[_shown(_checked(one), asked) for one in _spans])
         _file.parent.mkdir(parents=True, exist_ok=True)
         half = _file.with_suffix(".part")
-        half.write_text(json.dumps(_clean(notes.model_dump(mode="json", exclude_unset=True), _secrets()), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        half.write_text(json.dumps(_clean(notes.model_dump(mode="json", exclude_unset=True), _secrets()), ensure_ascii=False, indent=2) + "\n", encoding="utf-8", errors="replace")   # a site may send half a character
         half.replace(_file)   # a command that is stopped while it saves leaves the file from before
     except (OSError, ValueError) as error:
         _file = None
