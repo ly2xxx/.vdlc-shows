@@ -9,6 +9,7 @@ import pytest
 
 from vdlc_shows import report, trace
 from vdlc_shows.__main__ import main
+from vdlc_shows.record import Notes
 
 RUN = "https://github.com/owner/studio/actions/runs/99"
 
@@ -122,6 +123,23 @@ def test_report_say_and_warning_are_events(notes, capsys):
         report.warning("careful", "text")
     assert [(one["name"], one["attributes"]) for one in notes("1-find")["spans"][0]["events"]] == [("say", {"text": "hello"}), ("warning", {"text": "careful: text"})]
     assert capsys.readouterr().out == "hello\n::warning title=careful::text\n"
+
+
+def test_invalid_span_saves_minimal_and_warns_once(notes, capsys):
+    """A wrong note costs the notes of its own step, and nothing else."""
+    with trace.stage("find"):
+        trace.note(items=12)
+        with trace.span("child", private="why"):
+            trace.note(good=1, bad=object())
+            trace.event("say", "hello")
+        with trace.span("other"):
+            pass
+    stage, child, other = notes("1-find")["spans"]
+    assert set(child) == {"name", "trace_id", "span_id", "parent_id", "start_time", "end_time", "status"} and child["status"] == "OK" and child["end_time"]
+    assert stage["attributes"] == {"items": 12} and set(other) == set(stage) > set(child)
+    out = capsys.readouterr().out
+    assert out.count("::warning") == 1 and "'child'" in out and "attributes.bad" in out
+    assert [one.name for one in Notes.model_validate(notes("1-find"), strict=False).spans] == ["Find the stories", "child", "other"]   # what is saved can be read again
 
 
 def test_note_and_event_do_nothing_without_a_span(notes, tmp_path):

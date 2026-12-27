@@ -13,49 +13,28 @@ import json
 import os
 import secrets
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Iterator
 
+from pydantic import ValidationError
+
 from . import report
+from .record import Event, Notes, Span, wrong
 
 STAGES = {"find": (1, "Find the stories"), "pick": (2, "Read the pick"), "write": (2, "Write the script"), "voice": (3, "Record the voice"),
           "film": (4, "Film the video"), "short": (4, "Film the Short"), "book": (5, "Make the script book")}   # the workflow's numbers
 SECRET = ("KEY", "TOKEN", "PASSWORD", "SECRET")   # how the names of settings end that nobody may read
 ADDRESSES = ("MAIL_USERNAME", "MAIL_TO")
-
-
-@dataclass
-class Event:
-    """Something that happened at one moment of a step."""
-    name: str
-    timestamp: str
-    attributes: dict
-
-
-@dataclass
-class Span:
-    """One step. The names are OpenTelemetry's; `private` is ours: why the model's question in this step may not be shown."""
-    name: str
-    trace_id: str
-    span_id: str
-    parent_id: str
-    start_time: str
-    end_time: str | None = None   # none: it is still going on, or it was stopped
-    status: str = "UNSET"         # OK or ERROR once it has ended
-    description: str = ""         # what went wrong
-    private: str = ""
-    attributes: dict = field(default_factory=dict)
-    events: list[Event] = field(default_factory=list)
-
+BARE = ("name", "trace_id", "span_id", "parent_id", "start_time", "end_time", "status")   # what is left of a span that doesn't fit the record
 
 _spans: list[Span] = []     # all of this command's, in the order they began
 _open: list[Span] = []      # those that go on, the innermost last
+_unfit: set[str] = set()    # the ids of those that don't fit the record
 _file: Path | None = None   # where they are saved
 
 
-def now() -> str:
-    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+def now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc)
 
 
 def trace_id() -> str:
@@ -68,7 +47,7 @@ def span(name: str, private: str = "", **attributes: object) -> Iterator[Span]:
     """A step: everything inside `with trace.span("Try 1"):` belongs to it. An error that passes through is noted and goes on its way."""
     whole = trace_id()
     one = Span(name=name, trace_id=whole, span_id=secrets.token_hex(8), parent_id=_open[-1].span_id if _open else whole[:16], start_time=now(), private=private)
-    one.attributes |= attributes
+    one.attributes |= attributes   # checked when it is saved, like all that comes later: a wrong note never stops a step
     _spans.append(one)
     _open.append(one)
     _save()
@@ -110,6 +89,7 @@ def stage(command: str, episode: Path | str | None = None) -> Iterator[Span]:
     folder, file = os.environ.get("RUN_NOTES", "").strip(), f"{number}-{command}{f'-{Path(episode).resolve().name}' if episode else ''}.json"
     _spans.clear()
     _open.clear()
+    _unfit.clear()
     report.LAST_OUTPUT.clear()
     _file = Path(folder) / file if folder else None
     try:
@@ -123,6 +103,17 @@ def ended(code: int) -> None:
     """What a command's exit code says of its stage: all but 0 is an error, in the words that its `problem` has."""
     if code:
         failed(report.LAST_OUTPUT.get("problem") or f"it ended with {code}")
+
+
+def _checked(one: Span) -> Span:
+    """The span as it may be saved. Of one that doesn't fit the record only the bare facts are left, and a warning names the field."""
+    if one.span_id not in _unfit:
+        try:
+            return Span.model_validate(one.model_dump(warnings=False))
+        except ValidationError as error:
+            _unfit.add(one.span_id)
+            report.warning("The run's notes", f"what {one.name!r} noted is left out, because it doesn't fit the record: {wrong(error)}")
+    return Span(**{name: getattr(one, name) for name in BARE})
 
 
 def _secrets() -> list[str]:
@@ -149,12 +140,12 @@ def _save() -> None:
     if not _file:
         return
     try:
-        notes = {"trace_id": trace_id(), "run_url": os.environ.get("RUN_URL", ""), "spans": [asdict(one) for one in _spans]}
+        notes = Notes(trace_id=trace_id(), run_url=os.environ.get("RUN_URL", ""), spans=[_checked(one) for one in _spans])
         _file.parent.mkdir(parents=True, exist_ok=True)
         half = _file.with_suffix(".part")
-        half.write_text(json.dumps(_clean(notes, _secrets()), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        half.write_text(json.dumps(_clean(notes.model_dump(mode="json", exclude_unset=True), _secrets()), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         half.replace(_file)   # a command that is stopped while it saves leaves the file from before
-    except (OSError, ValueError, TypeError) as error:   # TypeError: a note that JSON can't hold
+    except (OSError, ValueError) as error:
         _file = None
         report.warning("The run's notes", f"not saved ({type(error).__name__}: {error}); the run goes on")
 
