@@ -121,6 +121,12 @@ def test_the_model_call_and_clips_are_recorded(noted):
     assert (call.name, call.parent_id) == ("Ask the model", choose.span_id) and "twist" in str(call.call.answer) and len(call.call.prompt) == call.call.prompt_letters > 100
 
 
+def test_fits_the_short_rule_is_recorded_for_a_refused_clip(noted):
+    choose, _ = noted({"clips": [{"part": 3, "to": 2}, {"part": 1, "to": 2}, "?"]})
+    assert [(rule.name, rule.passed, rule.found) for rule in choose.rules] == [("fits the Short", False, '{"part": 3, "from": 1, "to": 2}'), ("fits the Short", False, '"?"')]
+    assert choose.rules[0].needed == "lines of one part that end on a laugh, in 42 seconds at most" and choose.rules[0].problems == ["part 3, lines 1 to 2: it takes 53 seconds, and 42 is the most"]
+
+
 def test_a_clip_always_has_its_set_up(show, model):
     """The first real Short began with "That wait was my food app" and "At my aunt's house", without what had happened."""
     model({"clips": [clip(2, 3, 3), clip(1, 2, 2)]})

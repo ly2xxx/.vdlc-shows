@@ -54,3 +54,21 @@ Deviations:
 - The spans are "Story 2" and "Try 1", with the story's title and the language as attributes.
 - `Call`, `Event` and `Span` are made with `model_construct`, unchecked: they are checked when they are saved, so an odd text can't stop a step.
 - `tests/conftest.py`: `RUN_NOTES` is one of the variables that every test starts without. The fixture of `test_write.py` replaces `_send` when notes are saved.
+
+## Phase 4: OPA (chapter 7): every rule says what it needed and what it found.
+
+Status: done.
+
+Files: `vdlc_shows/scripts.py`, `vdlc_shows/trace.py`, `vdlc_shows/write.py`, `vdlc_shows/topics.py`, `vdlc_shows/short.py`, `tests/test_scripts.py`, `tests/test_write.py`, `tests/test_topics.py`, `tests/test_short.py`, `tests/test_trace.py`.
+
+`scripts.rules` asks the six rules of a set one by one and gives a decision for each: its name, what it needed, what it found, whether it passed and its problems. `check` reads its list of problems from them, as before, and records them on the try. "Enough facts", "new news" and "fits the Short" are recorded where they were already decided.
+
+- `python -m pytest tests/test_scripts.py tests/test_write.py tests/test_topics.py tests/test_short.py tests/test_trace.py tests/test_record.py -v`: 251 passed.
+- The old and the new `check` gave the same answers on 2,000 damaged scripts: the invented show's and the last four episodes of two real shows.
+- The full check (`--full`): the Verify blocks of all four phases passed. In the whole suite three tests failed where it was built, as they do on `main` there: `test_aloud.py` twice for the package `misaki`, and `test_mail.py` once for `markdown`. The checks on GitHub install both.
+
+Deviations:
+
+- When the shape is wrong, "the show's own" is still in the list, not passed, without problems, and with "not asked, because the shape is not right" as what it found.
+- The test of `Rule` itself is in phase 2, where the model is.
+- What a rule needed and found is text in every rule, so that a page can show it as it is.

@@ -9,7 +9,7 @@ import pytest
 
 from vdlc_shows import report, trace
 from vdlc_shows.__main__ import main
-from vdlc_shows.record import Call, Notes
+from vdlc_shows.record import Call, Notes, Rule
 
 RUN = "https://github.com/owner/studio/actions/runs/99"
 
@@ -153,6 +153,11 @@ def test_private_story_becomes_public_when_marked(notes):
 
 def test_note_and_event_do_nothing_without_a_span(notes, tmp_path):
     trace.note(a=1), trace.event("x", "y"), trace.failed("z")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_record_rule_without_a_span_does_nothing(notes, tmp_path):
+    trace.record_rule(Rule(name="length", needed="120 seconds", found="96 seconds", passed=False, problems=["too short"]))
     assert list(tmp_path.iterdir()) == []
 
 

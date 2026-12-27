@@ -7,6 +7,7 @@ import re
 
 from . import llm, trace
 from .episode import said
+from .record import Rule
 from .report import warning
 from .settings import LANGUAGES, Show
 
@@ -114,7 +115,10 @@ def _chosen(answer: object, items: list[dict], min_words: int) -> list[dict]:
         if not numbers:
             continue
         found = story(numbers, items, one.get("title"), one)
-        if words(found["title"], [items[n - 1] for n in numbers]) < min_words:
+        have = words(found["title"], [items[n - 1] for n in numbers])
+        enough = have >= min_words
+        trace.record_rule(Rule(name="Enough facts", needed=f"{min_words} words", found=f"{found['title']}: {have} words", passed=enough, problems=[] if enough else ["left out of the list"]))
+        if not enough:
             continue
         used.update(numbers)
         out.append(found)
@@ -165,7 +169,8 @@ def _repeats_last(show: Show, stories: list[dict], items: list[dict], made: list
     for one in same if isinstance(same, list) else []:
         n, episode = (one.get("n"), one.get("episode")) if isinstance(one, dict) else (None, None)
         if type(n) is int and type(episode) is int and 1 <= n <= len(stories) and 1 <= episode <= len(episodes):   # True is an int too
-            stories[n - 1]["repeats"] = episodes[episode - 1]["title"]
+            stories[n - 1]["repeats"] = told = episodes[episode - 1]["title"]
+            trace.record_rule(Rule(name="new news", needed="news that no recent episode told", found=f"{stories[n - 1]['title']}: told in {told!r}", passed=False, problems=["put at the end of the list"]))
     again, new = [one for one in stories if "repeats" in one], [one for one in stories if "repeats" not in one]
     if again and not new:
         warning(f"{show.name} repeats", "every story is the same news as the last episode; story 1 is still made")

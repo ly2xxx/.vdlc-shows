@@ -317,6 +317,18 @@ def test_the_notes_say_why_no_script_was_made(desk, spans):
     assert stage.description.startswith("Story 2, English: ") and last.description == "the model did not answer (OSError)" and "private address" not in str(found)
 
 
+def test_enough_facts_rule_is_recorded(desk, folder, spans):
+    desk(english(), languages=["en"])
+    (story,), (first,) = spans()["Story 2"], spans()["Try 1"]
+    assert [(rule.name, rule.passed) for rule in story.rules] == [("Enough facts", True)] and len(first.rules) == 6 and all(rule.passed for rule in first.rules)
+    toml = folder / "show.toml"
+    toml.write_text("min_words = 17\n" + toml.read_text(encoding="utf-8"), encoding="utf-8")
+    desk()
+    (story,) = spans()["Story 2"]
+    (rule,) = story.rules
+    assert (rule.needed, rule.found, rule.passed) == ("17 words", "16 words", False) and [story.description] == rule.problems == ["not enough facts: 16 words, 17 needed"]
+
+
 def test_failed_story_before_a_passing_one_keeps_both(desk, folder, tmp_path, spans):
     """The articles of the first stay in the run; those of the second are in the episode's folder anyway."""
     (folder / "sources.py").write_text((folder / "sources.py").read_text(encoding="utf-8").replace('"text": [WORDS]}', '"text": [WORDS, f"Only in item {n}."]}'), encoding="utf-8")
