@@ -95,8 +95,21 @@ def test_the_question_shows_the_whole_set(show):
 
 
 def test_the_models_ranking_is_kept_without_what_is_no_clip(show, model):
-    asked = model({"clips": [clip(2, 2, 3) | {"why": "x"}, clip(3, 1, 2), clip(2, 1, 2), clip(1, 1, 2), "?"]})
-    assert short.choose(show, a_set()) == ([clip(2, 2, 3), clip(1, 1, 2)], "ranked by the model") and len(asked) == 1
+    asked = model({"clips": [{"part": 2, "to": 3, "needs": "nothing", "why": "x"}, {"part": 3, "to": 2}, {"part": 2, "to": 2}, {"part": 1, "to": 2}, "?", {"to": 2}]})
+    assert short.choose(show, a_set()) == ([clip(2, 1, 3), clip(1, 1, 2)], "ranked by the model") and len(asked) == 1
+
+
+def test_a_clip_always_has_its_set_up(show, model):
+    """The first real Short began with "That wait was my food app" and "At my aunt's house", without what had happened."""
+    model({"clips": [clip(2, 3, 3), clip(1, 2, 2)]})
+    assert short.choose(show, a_set())[0] == [clip(2, 1, 3), clip(1, 1, 2)]
+
+
+def test_a_joke_that_needs_another_part_goes_to_the_end(show, model):
+    model({"clips": [{"part": 5, "to": 2, "needs": "the kettle's name, from part 2"}, {"part": 1, "to": 2, "needs": "Nothing."}, {"part": 2, "to": 2, "needs": None}]})
+    assert short.choose(show, a_set())[0] == [clip(1, 1, 2), clip(2, 1, 2), clip(5, 1, 2)]
+    model({"clips": [{"part": 5, "to": 2, "needs": "part 2"}]})
+    assert short.choose(show, a_set()) == ([clip(5, 1, 2)], "ranked by the model")   # better than none
 
 
 @pytest.mark.parametrize("answers, why", [([{"clips": []}, []], "the model gave none"), ([{"clips": [clip(9, 1, 1)]}] * 2, "part 9, lines 1 to 1: there are no such lines"), ([OSError("x"), TimeoutError()], r"did not answer \(TimeoutError\)")])

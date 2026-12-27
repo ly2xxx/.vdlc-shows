@@ -69,13 +69,12 @@ def prompt(show: Show, script: dict) -> str:
         out += ["", f"Part {number} (on the screen: {segment['hook']})"]
         out += [f"  {n}. {line['text']} ({timing.speech_seconds(line):.0f} s{', ' + line['beat'] if line.get('beat') else ''})" for n, line in enumerate(segment["lines"], 1)]
     return "\n".join([*out, "", f"""Rank the {RANKED} best clips, the funniest first. The video plays them in your order, as many as fit.
-- A clip is one line, or several lines in a row, from one part. It has the set-up and the punchline of one joke, and it ends on a line with a laugh.
+- A clip is a part from its first line up to a punchline, which is a line with a laugh. The first lines say what happened, so they always play. Stop at the best laugh.
 - Funny means that a stranger would repeat it to a friend: a surprise, a clear picture, or a feeling everybody knows. The marked laughs only say where the punchlines are, so judge the words yourself.
-- Whoever has read only the headline must understand each clip. Leave out one that needs an earlier part, such as "that kettle again".
-- The first clip decides whether anyone stays: its first sentence must make a stranger curious.
-- Shorter is better. Start at a later line when the joke works without the lines before it. No clip that only says goodbye.
-- One clip from a part at most.
-Answer with one JSON object: {{"clips": [{{"part": 4, "from": 1, "to": 2, "why": "in at most 12 words, why it is funny"}}]}}"""])
+- Nobody has heard the other parts. A later part often comes back to an earlier joke, such as "that kettle again": a stranger doesn't get it, so leave it out. For each clip, say in "needs" what a stranger must have heard in another part, or "nothing".
+- The first clip decides whether anyone stays: a stranger must see at once what it is about.
+- Of two equally funny clips, the shorter one first. No clip that only says goodbye. One clip from a part at most.
+Answer with one JSON object: {{"clips": [{{"part": 4, "to": 2, "needs": "nothing", "why": "in at most 12 words, why it is funny"}}]}}"""])
 
 
 def choose(show: Show, script: dict) -> tuple[list[dict], str]:
@@ -91,14 +90,16 @@ def choose(show: Show, script: dict) -> tuple[list[dict], str]:
             if tries < TRIES - 1:
                 time.sleep(WAIT)
             continue
-        listed, clips, bad = answer.get("clips") if isinstance(answer, dict) else None, {}, ""
+        listed, clear, unclear, bad = answer.get("clips") if isinstance(answer, dict) else None, {}, {}, ""
         for clip in listed if isinstance(listed, list) else []:
-            if wrong := problem(show, script, clip):
+            whole = {"part": clip.get("part"), "from": 1, "to": clip.get("to")} if isinstance(clip, dict) else clip   # with the set-up, whatever it says
+            if wrong := problem(show, script, whole):
                 bad = bad or wrong
-            else:
-                clips.setdefault(clip["part"], {key: clip[key] for key in ("part", "from", "to")})
-        if clips:
-            return list(clips.values())[:RANKED], "ranked by the model"
+            elif whole["part"] not in clear | unclear:
+                alone = str(clip.get("needs") or "nothing").strip(" .").casefold() in ("nothing", "none", "no")
+                (clear if alone else unclear)[whole["part"]] = whole
+        if clear or unclear:
+            return [*clear.values(), *unclear.values()][:RANKED], "ranked by the model"   # one that needs another part only when nothing else is left
         said = bad or said
     return by_rule(show, script), f"by the fixed rule, because {said}"
 
