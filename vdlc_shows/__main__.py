@@ -21,7 +21,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import settings, timing
+from . import settings, timing, trace
 from .report import output, say   # what only one command needs is imported by that command
 
 
@@ -60,6 +60,7 @@ def _find(args: argparse.Namespace) -> int:
     args.out_dir.mkdir(parents=True, exist_ok=True)
     (args.out_dir / "topics.md").write_text(topics.markdown(show, args.date, stories, languages), encoding="utf-8")
     output("stories", len(stories))
+    trace.note(items=len(items), stories=[" · ".join(filter(None, (one["title"], one["why"]))) for one in stories])
     print(f"{len(stories)} stories from {len(items)} items -> {args.out_dir / 'topics.md'}")
     return 0
 
@@ -74,6 +75,7 @@ def _pick(args: argparse.Namespace) -> int:
     picked = topics.pick(show, args.body_file.read_text(encoding="utf-8"), number, languages, note)
     args.out.write_text(json.dumps(picked, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     names = " and ".join(settings.LANGUAGES[language] for language in picked["languages"])
+    trace.note(number=number, story=topics.title(picked["topic"]), languages=picked["languages"], note=note, asked_by="a reply on the issue" if args.comment is not None else "the run")
     print(f"Making story {number}, **{episode.said(topics.title(picked['topic']))}**, in {names}" + (f", with the note “{episode.said(note)}”" if note else ""))
     return 0
 
@@ -141,6 +143,15 @@ def _youtube(args: argparse.Namespace) -> int:
     return 0
 
 
+def _run(args: argparse.Namespace) -> int:
+    try:
+        return args.run(args)
+    except (OSError, ValueError) as error:   # a file that is missing or damaged, or a show that isn't right
+        print(f"error: {error}", file=sys.stderr)
+        output("problem", error)
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vdlc_shows", description=__doc__.splitlines()[0])
     commands = parser.add_subparsers(dest="command", required=True)
@@ -196,12 +207,12 @@ def main(argv: list[str] | None = None) -> int:
     tube.add_argument("--title", default="", help="without --comment: another title than the script's")
     tube.add_argument("--out", type=Path, help="also write what was done to this file")
     args = parser.parse_args(argv)
-    try:
-        return args.run(args)
-    except (OSError, ValueError) as error:   # a file that is missing or damaged, or a show that isn't right
-        print(f"error: {error}", file=sys.stderr)
-        output("problem", error)
-        return 2
+    if args.command not in trace.STAGES:
+        return _run(args)
+    with trace.stage(args.command, getattr(args, "episode", None)):
+        code = _run(args)
+        trace.ended(code)
+    return code
 
 
 if __name__ == "__main__":

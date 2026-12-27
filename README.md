@@ -204,11 +204,22 @@ The voice, the video maker and the sounds also work without a show, as in the ca
 | `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_TO` | Emails, optional. For Gmail the password is an app password. `MAIL_SERVER` and `MAIL_PORT` replace `smtp.gmail.com` and 465 |
 | `REPO`, `REF`, `ISSUE`, `RUN_URL`, `PR` | The links in the report, set by the workflow: `owner/name`, the episode's branch or commit, the issue's number, the run's address and the pull request's |
 | `YOUTUBE_CLIENT_ID`, `YOUTUBE_CLIENT_SECRET`, `YOUTUBE_TOKEN` | Posting: the Google project's client, and the refresh token of the show's channel |
+| `RUN_NOTES` | A folder for [the run's notes](#the-runs-notes). Without it there are none |
 | `VDLC_SHOWS_MODELS` | Another folder for the voice model than `~/.cache/vdlc-shows/kokoro` |
 | `<PREFIX>_MODEL` | Another text model for one show, such as `MY_SHOW_MODEL` |
 | `<PREFIX>_LANGUAGE` | The languages of the day's episode, all, english or chinese, such as `MY_SHOW_LANGUAGE` |
 | `<PREFIX>_YOUTUBE_CHANNEL` | The ID of the show's channel, when its name hasn't the show's name in it |
 | `<PREFIX>_VOICE`, `<PREFIX>_VOICE_<LANGUAGE>` | Another voice, for the show's main language and for its other one, such as `MY_SHOW_VOICE_ZH` |
+
+## The run's notes
+
+With `RUN_NOTES=notes`, each command that makes an episode leaves a file in that folder that says what it did, how long it took and why: `1-find.json`, `2-pick.json`, `2-write.json`, then `3-voice-`, `4-film-`, `4-short-` and `5-book-` with the name of the episode's folder. Each step in it is a span as OpenTelemetry writes one, with its parent, start, end, status and what happened in it:
+
+- each story and each try of its script, with every rule of the checks: what it needed and what it found;
+- each question to the model, with its answer and tokens. A question with the text of articles that did not become this episode is kept only as its length and a fingerprint;
+- which parts the Short has, and why.
+
+A step that is stopped leaves what it had. No setting or header is in the notes, and the value of a key, password, token or mail address is replaced by `***` wherever it turns up. If the notes can't be saved, there is a warning and the run goes on.
 
 ## Tests
 
