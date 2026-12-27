@@ -25,7 +25,7 @@ def chat(prompt, model):
         news = json.loads(prompt.split("\n", 1)[1])   # the newest first
         return {"stories": [{"items": [one["n"]], "title": one["title"], "why": "why", "angle": "angle", "hook": "hook", "joke": "joke"} for one in reversed(news)]}
     if prompt.startswith("Choose the best moments"):
-        return {"clips": [{"part": 3, "from": 2, "to": 4, "why": "a joke"}, {"part": 1, "from": 4, "to": 4, "why": "a joke"}, {"part": 9, "from": 1, "to": 1}]}
+        return {"clips": [{"part": 3, "to": 4, "needs": "nothing"}, {"part": 1, "to": 4, "needs": "nothing"}, {"part": 9, "to": 1}]}
     if "write" in FAILS or any(f"write-{word}" in FAILS and word in prompt for word in ("Lift", "Chair", "zh")):
         return {"title": "Not a script"}
     if "zh" in prompt.splitlines()[0]:
