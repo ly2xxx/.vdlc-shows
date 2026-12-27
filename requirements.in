@@ -8,5 +8,6 @@ soundfile
 kokoro-onnx
 misaki[zh]
 reportlab
+pydantic
 # only the tests: they read the workflows
 pyyaml
