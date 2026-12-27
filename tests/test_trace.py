@@ -9,7 +9,7 @@ import pytest
 
 from vdlc_shows import report, trace
 from vdlc_shows.__main__ import main
-from vdlc_shows.record import Notes
+from vdlc_shows.record import Call, Notes
 
 RUN = "https://github.com/owner/studio/actions/runs/99"
 
@@ -140,6 +140,15 @@ def test_invalid_span_saves_minimal_and_warns_once(notes, capsys):
     out = capsys.readouterr().out
     assert out.count("::warning") == 1 and "'child'" in out and "attributes.bad" in out
     assert [one.name for one in Notes.model_validate(notes("1-find"), strict=False).spans] == ["Find the stories", "child", "other"]   # what is saved can be read again
+
+
+def test_private_story_becomes_public_when_marked(notes):
+    with trace.stage("write"), trace.span("story", private="no episode yet") as story:
+        story.call = Call(model="m", prompt="x", prompt_letters=1, prompt_sha256="f")
+        with trace.span("later"):
+            assert notes("2-write")["spans"][1]["call"]["prompt"] == ""
+        story.private = ""
+    assert notes("2-write")["spans"][1]["call"]["prompt"] == "x" and story.call.prompt == "x"
 
 
 def test_note_and_event_do_nothing_without_a_span(notes, tmp_path):

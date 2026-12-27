@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-from . import llm, timing
+from . import llm, timing, trace
 from .settings import Show
 
 EDGES = (0.35, 0.0, 3.0)   # he talks at once, doesn't walk off, and stays for the question
@@ -79,7 +79,15 @@ Answer with one JSON object: {{"clips": [{{"part": 4, "to": 2, "needs": "nothing
 
 def choose(show: Show, script: dict) -> tuple[list[dict], str]:
     """(the ranked clips, how they were chosen). Whatever the model does, there is an answer: a Short is no reason to lose an episode."""
-    said = "the model gave none"
+    with trace.span("Choose the Short's clips"):
+        clips, how, why = _choose(show, script)
+        trace.note(how=how, clips=[f"part {clip['part']}, lines {clip['from']} to {clip['to']}" + (f": {why[clip['part']]}" if why.get(clip["part"]) else "") for clip in clips])
+    return clips, how
+
+
+def _choose(show: Show, script: dict) -> tuple[list[dict], str, dict[int, str]]:
+    """`choose`, with what the model says of each part it chose."""
+    said, why = "the model gave none", {}
     for tries in range(TRIES):
         try:
             answer = llm.chat_json(prompt(show, script), show.text_model)
@@ -98,10 +106,11 @@ def choose(show: Show, script: dict) -> tuple[list[dict], str]:
             elif whole["part"] not in clear | unclear:
                 alone = str(clip.get("needs") or "nothing").strip(" .").casefold() in ("nothing", "none", "no")
                 (clear if alone else unclear)[whole["part"]] = whole
+                why[whole["part"]] = " ".join(str(clip.get("why") or "").split())
         if clear or unclear:
-            return [*clear.values(), *unclear.values()][:RANKED], "ranked by the model"   # one that needs another part only when nothing else is left
+            return [*clear.values(), *unclear.values()][:RANKED], "ranked by the model", why   # one that needs another part only when nothing else is left
         said = bad or said
-    return by_rule(show, script), f"by the fixed rule, because {said}"
+    return by_rule(show, script), f"by the fixed rule, because {said}", {}
 
 
 def cut(show: Show, script: dict) -> dict:

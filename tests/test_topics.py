@@ -5,8 +5,9 @@ import datetime as dt
 import json
 
 import pytest
-from vdlc_shows import llm, settings, topics
+from vdlc_shows import llm, settings, topics, trace
 from vdlc_shows.__main__ import main
+from vdlc_shows.record import Notes
 
 DAY = dt.date(2026, 12, 22)
 BOTH = ("en", "zh")
@@ -40,6 +41,19 @@ def silent(monkeypatch):
     monkeypatch.setattr(llm, "available", lambda: False)
 
 
+@pytest.fixture
+def noted(tmp_path, monkeypatch):
+    """The spans that a function leaves in the notes, without the command's own; the model gives this answer."""
+    def run(answer, function):
+        monkeypatch.setenv("RUN_NOTES", str(tmp_path / "notes"))
+        monkeypatch.setenv("OLLAMA_API_KEY", "key-word")
+        monkeypatch.setattr(llm, "_send", lambda prompt, name, timeout: {"message": {"content": json.dumps(answer)}})
+        with trace.stage("find"):
+            function()
+        return Notes.model_validate_json((tmp_path / "notes/1-find.json").read_text(encoding="utf-8")).spans[1:]
+    return run
+
+
 def test_made_reads_only_this_shows_markers(show):
     text = "a <!-- test-night-story 2026-12-21 test:1  test:2 -->\n<!-- other-story 2026-12-21 test:3 --><!-- test-night-story soccer/eng.1:5:before 2026-12-20 -->"
     assert topics.made(show, text) == ["2026-12-21 test:1 test:2", "soccer/eng.1:5:before 2026-12-20"] and topics.made(show, "") == []
@@ -61,6 +75,13 @@ def test_suggest_returns_eight_stories_with_fields(show, model, monkeypatch):
 def test_suggest_keeps_known_items_once(show, model, answers, expected):
     model(*answers)
     assert [one["items"] for one in topics.suggest(show, [item(1), item(2)], [])] == expected
+
+
+def test_model_call_is_under_a_private_choose_the_stories_span(show, noted, tmp_path):
+    choose, call = noted({"stories": [story(1)]}, lambda: topics.suggest(show, [item(1, text=["ONLY IN THE ARTICLE " * 20])], []))
+    assert (choose.name, choose.private, choose.status, call.name, call.parent_id) == ("Choose the stories", topics.ARTICLES, "OK", "Ask the model", choose.span_id)
+    assert call.call.prompt == "" and call.call.prompt_letters > 100 and call.call.answer == {"stories": [story(1)]}
+    assert "ONLY IN THE ARTICLE" not in (tmp_path / "notes/1-find.json").read_text(encoding="utf-8")
 
 
 def test_suggest_keeps_at_most_six_items(show, model):
@@ -257,6 +278,13 @@ def test_repeats_last_asks_the_model_once_with_the_rules_and_samples(show, ask):
 def test_repeats_last_marks_and_puts_repeats_last(ask):
     stories, _ = ask({"same": [{"n": 1, "episode": 1}]})
     assert titles(stories) == [("Story 2", None), ("Story 3", None), ("Story 1", TOLD["title"])] and "repeats" not in stories[0]
+
+
+def test_model_call_is_under_a_private_find_repeats_span(show, noted):
+    items = [item(n) for n in (1, 2)]
+    stories = [topics.story([n], items, f"Story {n}", {}) for n in (1, 2)]
+    find, call = noted({"same": [{"n": 1, "episode": 1}]}, lambda: topics.repeats_last(show, stories, items, [], [TOLD]))
+    assert (find.name, find.private, call.parent_id, call.call.prompt, call.call.answer) == ("Find repeats", topics.ARTICLES, find.span_id, "", {"same": [{"n": 1, "episode": 1}]})
 
 
 def test_repeats_last_ignores_invalid_model_entries(ask):

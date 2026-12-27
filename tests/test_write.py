@@ -4,12 +4,14 @@ from __future__ import annotations
 import copy
 import datetime as dt
 import json
+import os
 import re
 
 import pytest
 from test_scripts import valid
 from vdlc_shows import llm, settings, topics, write
 from vdlc_shows.__main__ import main
+from vdlc_shows.record import Notes
 
 SOURCE = {"key": "test:1", "source": "Test Wire", "title": "A Kettle Learns to Whistle", "url": "https://example.com/1", "date": "2026-12-21"}
 TOPIC = {"items": [1], "title": "A pitch with 99 in it", "why": "why", "angle": "angle", "hook": "hook", "joke": "joke", "sources": [SOURCE]}
@@ -45,7 +47,10 @@ def desk(folder, tmp_path, monkeypatch):
             if isinstance(answer, Exception):
                 raise answer
             return copy.deepcopy(answer)
-        monkeypatch.setattr(llm, "chat_json", chat)
+        if os.environ.get("RUN_NOTES"):   # then through the real `chat_json`, which notes each question
+            monkeypatch.setattr(llm, "_send", lambda prompt, model, timeout: {"message": {"content": json.dumps(chat(prompt, model))}})
+        else:
+            monkeypatch.setattr(llm, "chat_json", chat)
         (tmp_path / "topic.json").write_text(json.dumps(PICKED | changes if picked is None else picked), encoding="utf-8")
         made = tmp_path / "out/made.json"
         made.unlink(missing_ok=True)
@@ -272,3 +277,55 @@ def test_an_english_set_keeps_the_hashtags_that_the_news_has(desk):
 def test_a_refused_try_shows_the_model_its_hashtags_again(desk):
     code, prompts, made = desk(english(hashtags=["Kettle"], title=""), english(hashtags=["Kettle"]), chinese())
     assert code == 0 and '"hashtags": ["Kettle"]' in prompts[1] and read(made["books"][0], "script")["hashtags"] == ["Kettle"]
+
+
+@pytest.fixture
+def spans(tmp_path, monkeypatch):
+    """The notes of the last `write`: its spans by name, a list for each."""
+    monkeypatch.setenv("RUN_NOTES", str(tmp_path / "notes"))
+    monkeypatch.setenv("OLLAMA_API_KEY", "key-word")
+
+    def read():
+        out = {}
+        for one in Notes.model_validate_json((tmp_path / "notes/2-write.json").read_text(encoding="utf-8")).spans:
+            out.setdefault(one.name, []).append(one)
+        return out
+    return read
+
+
+def test_story_and_try_spans_are_nested(desk, spans):
+    desk(english(logline="Forty-three legs."), english(), chinese())
+    (stage,), (story,), (first, chinese_one), (second,), calls = (spans()[name] for name in ("Write the script", "Story 2", "Try 1", "Try 2", "Ask the model"))
+    assert story.parent_id == stage.span_id and story.attributes == {"title": "A pitch with 99 in it"} and {one.parent_id for one in (first, second, chinese_one)} == {story.span_id}
+    assert [(one.status, one.description, one.attributes) for one in (first, second, chinese_one)] == [("ERROR", "1 problem(s)", {"language": "en"}), ("OK", "", {"language": "en"}), ("OK", "", {"language": "zh"})]
+    assert [one.parent_id for one in calls] == [first.span_id, second.span_id, chinese_one.span_id] and stage.status == "OK"
+    assert "number 43 is not in the facts" in first.events[0].attributes["text"]
+
+
+def test_a_refused_try_keeps_its_answer(desk, spans):
+    desk(english(logline="Forty-three legs."), english(), languages=["en"])
+    first, second = (one.call for one in spans()["Ask the model"])
+    assert first.answer == english(logline="Forty-three legs.") and second.answer == english()
+    assert "Language: en" in first.prompt and second.continues == spans()["Ask the model"][0].span_id and "number 43 is not in the facts" in second.prompt and "Language: en" not in second.prompt
+
+
+def test_the_notes_say_why_no_script_was_made(desk, spans):
+    code, *_ = desk({}, {}, OSError("a private address"), languages=["en"])
+    found = spans()
+    (stage,), (story,), (last,) = found["Write the script"], found["Story 2"], found["Try 3"]
+    assert code == 1 and (stage.status, story.status, story.description, story.private) == ("ERROR", "ERROR", "no script passed its checks", write.UNUSED)
+    assert stage.description.startswith("Story 2, English: ") and last.description == "the model did not answer (OSError)" and "private address" not in str(found)
+
+
+def test_failed_story_before_a_passing_one_keeps_both(desk, folder, tmp_path, spans):
+    """The articles of the first stay in the run; those of the second are in the episode's folder anyway."""
+    (folder / "sources.py").write_text((folder / "sources.py").read_text(encoding="utf-8").replace('"text": [WORDS]}', '"text": [WORDS, f"Only in item {n}."]}'), encoding="utf-8")
+    stories = [TOPIC | {"title": f"Story of item {n}", "sources": [SOURCE | {"key": f"test:{n}"}]} for n in (1, 2)]
+    (tmp_path / "issue.md").write_text(f'<!-- test-night-topics 2026-12-22 {json.dumps({"languages": ["en"], "topics": stories})} -->', encoding="utf-8")
+    code, *_ = desk({}, {}, {}, english(), picked=PICKED | {"number": 1, "languages": ["en"], "topic": stories[0]}, issue=tmp_path / "issue.md")
+    found, text = spans(), (tmp_path / "notes/2-write.json").read_text(encoding="utf-8")
+    (one,), (two,), calls = found["Story 1"], found["Story 2"], [span.call for span in found["Ask the model"]]
+    assert code == 0 and (one.status, one.private, two.status, two.private) == ("ERROR", write.UNUSED, "OK", "")
+    assert [span.parent_id for name in ("Try 1", "Try 2", "Try 3") for span in found[name]] == [one.span_id, two.span_id, one.span_id, one.span_id]
+    assert [bool(call.prompt) for call in calls] == [False, False, False, True] and "Only in item 2." in calls[3].prompt and "Only in item 1." not in text
+    assert all(call.prompt_letters > 100 for call in calls) and [call.answer for call in calls[:3]] == [{}] * 3
