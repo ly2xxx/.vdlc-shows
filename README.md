@@ -217,6 +217,7 @@ With `RUN_NOTES=notes`, each command that makes an episode leaves a file in that
 
 - each story and each try of its script, with every rule of the checks: what it needed and what it found;
 - each question to the model, with its answer and tokens. A question with the text of articles that did not become this episode is kept only as its length and a fingerprint;
+- the fact behind each line about the news, when the set is finished: the model is asked once more for each language, and code checks that the facts it names exist. It shows where a line comes from, not that it tells it fairly;
 - which parts the Short has, and why.
 
 A step that is stopped leaves what it had. No setting or header is in the notes, and the value of a key, password, token or mail address is replaced by `***` wherever it turns up. If the notes can't be saved, there is a warning and the run goes on.
