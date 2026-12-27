@@ -312,8 +312,10 @@ def test_no_key_and_no_other_article_text(runs):
         run = runs[name]
         notes = [file.read_text(encoding="utf-8") for file in run.run.artifacts.glob("work-trace-*/run-notes/*")]
         assert len(notes) >= 6 and not any(secret in text for text in notes for secret in (*MAIL.values(), "Pick stories"))   # the last: the question with every article
+        made = [run.file(file) for file in ("run.json", "how-it-was-made.md")] if len(run.branches()) > 1 else []   # these two are public
+        assert len(made) == (0 if name == "no script" else 2) and not any(secret in text for text in made for secret in (*MAIL.values(), "Pick stories"))
         others = {"The Lift Wants a Word", "A Chair Goes on Holiday"} - {json.loads(run.file("facts.json"))["story"]["title"]} if len(run.branches()) > 1 else {"The Lift Wants a Word", "A Chair Goes on Holiday"}
-        assert not any(f"Test Wire: {title}" in text for text in [*notes, *run.comments()] for title in others)
+        assert not any(f"Test Wire: {title}" in text for text in [*notes, *made, *run.comments()] for title in others)
 
 
 def test_a_failed_trace_still_opens_the_pull_request(runs):

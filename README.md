@@ -232,6 +232,8 @@ A step that is stopped leaves what it had. Beside each file is a short version o
 
 The daily run always takes notes. Each job hands its own to the last one, which runs `trace`, and the pull request links the page. When no pull request opens, the comment on the issue has the short versions.
 
+[An example](docs/example-run/how-it-was-made.md) shows what comes out. [The study guide](docs/study-guide.md) says which module does which part, and where the idea is from.
+
 ## Tests
 
 ```bash
