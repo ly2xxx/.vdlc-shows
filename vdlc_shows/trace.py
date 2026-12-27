@@ -1,0 +1,163 @@
+"""The run's notes: a span for every step of making an episode.
+
+The book's idea: OpenTelemetry (chapter 8). A trace is one whole piece of work, here one episode; a span is one step of it, with a start, an
+end, a status and notes. Each span names its parent: a try belongs to its story, the story to "Write the script", and that to the episode.
+The real tool sends its spans to a server, which draws them. This saves them in the same shape as files, because a run has only GitHub.
+Left out: the server, sampling, links from one trace to another, and measuring anything but time.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import os
+import secrets
+from contextlib import contextmanager
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Iterator
+
+from . import report
+
+STAGES = {"find": (1, "Find the stories"), "pick": (2, "Read the pick"), "write": (2, "Write the script"), "voice": (3, "Record the voice"),
+          "film": (4, "Film the video"), "short": (4, "Film the Short"), "book": (5, "Make the script book")}   # the workflow's numbers
+SECRET = ("KEY", "TOKEN", "PASSWORD", "SECRET")   # how the names of settings end that nobody may read
+ADDRESSES = ("MAIL_USERNAME", "MAIL_TO")
+
+
+@dataclass
+class Event:
+    """Something that happened at one moment of a step."""
+    name: str
+    timestamp: str
+    attributes: dict
+
+
+@dataclass
+class Span:
+    """One step. The names are OpenTelemetry's; `private` is ours: why the model's question in this step may not be shown."""
+    name: str
+    trace_id: str
+    span_id: str
+    parent_id: str
+    start_time: str
+    end_time: str | None = None   # none: it is still going on, or it was stopped
+    status: str = "UNSET"         # OK or ERROR once it has ended
+    description: str = ""         # what went wrong
+    private: str = ""
+    attributes: dict = field(default_factory=dict)
+    events: list[Event] = field(default_factory=list)
+
+
+_spans: list[Span] = []     # all of this command's, in the order they began
+_open: list[Span] = []      # those that go on, the innermost last
+_file: Path | None = None   # where they are saved
+
+
+def now() -> str:
+    return dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def trace_id() -> str:
+    """The same in every job of a run, without a word between them: it is made from the run's address."""
+    return hashlib.sha256((os.environ.get("RUN_URL") or os.environ.get("RUN_NOTES") or "").encode()).hexdigest()[:32]
+
+
+@contextmanager
+def span(name: str, private: str = "", **attributes: object) -> Iterator[Span]:
+    """A step: everything inside `with trace.span("Try 1"):` belongs to it. An error that passes through is noted and goes on its way."""
+    whole = trace_id()
+    one = Span(name=name, trace_id=whole, span_id=secrets.token_hex(8), parent_id=_open[-1].span_id if _open else whole[:16], start_time=now(), private=private)
+    one.attributes |= attributes
+    _spans.append(one)
+    _open.append(one)
+    _save()
+    try:
+        yield one
+    except BaseException as error:
+        one.status, one.description = "ERROR", one.description or type(error).__name__
+        raise
+    finally:
+        one.status = "OK" if one.status == "UNSET" else one.status
+        one.end_time = now()
+        _open.remove(one)
+        _save()
+
+
+def note(**attributes: object) -> None:
+    """Facts about the open step, such as how long the film is."""
+    if _open:
+        _open[-1].attributes |= attributes
+
+
+def event(name: str, text: object) -> None:
+    """Something that happened at one moment of the open step."""
+    if _open:
+        _open[-1].events.append(Event(name=name, timestamp=now(), attributes={"text": str(text)}))
+
+
+def failed(why: object) -> None:
+    """The open step went wrong, but nothing was raised: a refused script, or a command that says so with its exit code."""
+    if _open:
+        _open[-1].status, _open[-1].description = "ERROR", str(why)
+
+
+@contextmanager
+def stage(command: str, episode: Path | str | None = None) -> Iterator[Span]:
+    """The first span of a command. With RUN_NOTES its spans are saved in a file of its own in that folder."""
+    global _file
+    number, name = STAGES[command]
+    folder, file = os.environ.get("RUN_NOTES", "").strip(), f"{number}-{command}{f'-{Path(episode).resolve().name}' if episode else ''}.json"
+    _spans.clear()
+    _open.clear()
+    report.LAST_OUTPUT.clear()
+    _file = Path(folder) / file if folder else None
+    try:
+        with span(name) as one:
+            yield one
+    finally:
+        _file = None
+
+
+def ended(code: int) -> None:
+    """What a command's exit code says of its stage: all but 0 is an error, in the words that its `problem` has."""
+    if code:
+        failed(report.LAST_OUTPUT.get("problem") or f"it ended with {code}")
+
+
+def _secrets() -> list[str]:
+    """What must never be read: the keys and addresses of this run, as they are and as JSON writes them, the longest first."""
+    values = [value.strip() for name, value in os.environ.items() if name.endswith(SECRET) or name in ADDRESSES]
+    return sorted({way for value in values if len(value) >= 8 for way in (value, json.dumps(value)[1:-1])}, key=len, reverse=True)
+
+
+def _clean(value: object, hidden: list[str]) -> object:
+    """The same without a secret in any of its texts, wherever it may have come from."""
+    if isinstance(value, dict):
+        return {_clean(key, hidden): _clean(one, hidden) for key, one in value.items()}
+    if isinstance(value, list):
+        return [_clean(one, hidden) for one in value]
+    if isinstance(value, str):
+        for secret in hidden:
+            value = value.replace(secret, "***")
+    return value
+
+
+def _save() -> None:
+    """Again at each start and end, so a step that is stopped leaves what it had. Whatever goes wrong here never stops a run."""
+    global _file
+    if not _file:
+        return
+    try:
+        notes = {"trace_id": trace_id(), "run_url": os.environ.get("RUN_URL", ""), "spans": [asdict(one) for one in _spans]}
+        _file.parent.mkdir(parents=True, exist_ok=True)
+        half = _file.with_suffix(".part")
+        half.write_text(json.dumps(_clean(notes, _secrets()), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        half.replace(_file)   # a command that is stopped while it saves leaves the file from before
+    except (OSError, ValueError, TypeError) as error:   # TypeError: a note that JSON can't hold
+        _file = None
+        report.warning("The run's notes", f"not saved ({type(error).__name__}: {error}); the run goes on")
+
+
+report.on_say = lambda text: event("say", text)
+report.on_warning = lambda title, text: event("warning", f"{title}: {text}")

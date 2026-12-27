@@ -4,8 +4,12 @@ from __future__ import annotations
 import os
 import uuid
 from pathlib import Path
+from typing import Callable
 
 STATUSES = ("ok", "warn", "skip", "fail")
+LAST_OUTPUT: dict[str, str] = {}   # what this command gave the steps that follow
+on_say: Callable[[str], None] | None = None   # trace.py listens here, so that this module needs nothing of the engine
+on_warning: Callable[[str, object], None] | None = None
 
 
 def _cell(text: object) -> str:
@@ -14,6 +18,8 @@ def _cell(text: object) -> str:
 
 def warning(title: str, text: object) -> None:
     """A warning on the run's page. GitHub reads it from one line of the log."""
+    if on_warning:
+        on_warning(title, text)
     title = " ".join(title.split()).replace("%", "%25").replace(":", "%3A").replace(",", "%2C")
     print(f"::warning title={title}::" + " ".join(str(text).split()).replace("%", "%25"), flush=True)
 
@@ -26,12 +32,15 @@ def _append(variable: str, text: str) -> None:
 
 def say(text: str) -> None:
     """Print Markdown, and add it to the run's summary."""
+    if on_say:
+        on_say(text)
     print(text, flush=True)
     _append("GITHUB_STEP_SUMMARY", text + "\n")
 
 
 def output(name: str, value: object) -> None:
     """A value for the workflow's later steps and jobs. It may have several lines."""
+    LAST_OUTPUT[name] = str(value)
     end = f"end-{uuid.uuid4().hex}"   # no text can hold it by chance or on purpose
     _append("GITHUB_OUTPUT", f"{name}<<{end}\n{value}\n{end}\n")
 
