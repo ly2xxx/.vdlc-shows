@@ -79,6 +79,17 @@ class Notes(Strict):
     spans: list[Span]
 
 
+class Run(Strict):
+    """An episode's whole trace, from the notes of every machine that worked on it: the file run.json beside its script."""
+    version: Literal[1] = 1
+    trace_id: str = Field(pattern="^[0-9a-f]{32}$")
+    show: str
+    episode: str
+    run_url: str
+    missing: list[str]   # the notes that could not be read
+    spans: list[Span]    # the first is the episode itself, then the steps in the order they began
+
+
 def wrong(error: ValueError) -> str:
     """The first thing that a ValidationError found, in a line: the field, if it got as far as one, and what it should be."""
     first = error.errors()[0]

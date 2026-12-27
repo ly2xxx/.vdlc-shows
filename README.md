@@ -158,6 +158,12 @@ python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/
 makes the script book for whoever films the set: `script.md`, `my-show-<name>.pdf` with a picture of each scene and the fact sheet, and `cover.jpg`. It uses the recorded times when the voice is there. The PDF needs the fonts DejaVu for English and WenQuanYi Zen Hei for Chinese (`fonts-dejavu-core`, `fonts-wqy-zenhei`).
 
 ```bash
+python -m vdlc_shows trace --show shows/my-show --made made.json --notes run-notes
+```
+
+makes one trace of [the run's notes](#the-runs-notes) and writes it beside the first language's script: `run.json` for a program and `how-it-was-made.md` for a person. The pull request links that page when it is there.
+
+```bash
 python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out
 ```
 
@@ -220,7 +226,9 @@ With `RUN_NOTES=notes`, each command that makes an episode leaves a file in that
 - the fact behind each line about the news, when the set is finished: the model is asked once more for each language, and code checks that the facts it names exist. It shows where a line comes from, not that it tells it fairly;
 - which parts the Short has, and why.
 
-A step that is stopped leaves what it had. No setting or header is in the notes, and the value of a key, password, token or mail address is replaced by `***` wherever it turns up. If the notes can't be saved, there is a warning and the run goes on.
+A step that is stopped leaves what it had. Beside each file is a short version of it, `.md`, with the steps and the rules that said no, but no question or answer. No setting or header is in the notes, and the value of a key, password, token or mail address is replaced by `***` wherever it turns up. If the notes can't be saved, there is a warning and the run goes on.
+
+`trace` makes one trace of them all, and a page to read on a phone. The page says how long each step took, why this story and not another, what each try got wrong, which line comes from which fact, the lines without one first, what the model was asked, and what was left out.
 
 ## Tests
 
