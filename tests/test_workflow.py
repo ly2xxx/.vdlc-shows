@@ -13,6 +13,7 @@ FLOW, TEXT = load(FILE), FILE.read_text(encoding="utf-8")
 JOBS = FLOW["jobs"]
 ACTIONS = {name: load(ROOT / f".github/actions/{name}/action.yml") for name in ("prepare", "say-why")}
 LANGUAGES = ("voice", "film", "book")
+TRACES = ("work-trace-find", "work-trace-write", *(f"work-trace-{id}-…" for id in LANGUAGES))
 PINS = {"actions/checkout": "11d5960a326750d5838078e36cf38b85af677262 # v4.4.0", "actions/setup-python": "a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0",
         "actions/cache": "0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0", "actions/upload-artifact": "ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2",
         "actions/download-artifact": "d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0"}
@@ -103,8 +104,8 @@ def test_artifacts_can_be_made_again_and_do_not_stay():
     """With `overwrite`, a job that is run again can put its own back."""
     kept = {step["with"]["name"].split("${{")[0] + ("…" if "${{" in step["with"]["name"] else "") if step["with"]["retention-days"] == 1 else step["name"]: step["with"]
             for _, step in steps() if step.get("uses", "").startswith("actions/upload-artifact@")}
-    assert set(kept) == {"work-script", "work-voice-…", "work-film-…", "work-book-…", "work-problem-…", "Keep the video to download", "Keep the Short to download", "Keep the book to download"}
-    assert all(one.get("if-no-files-found") == "error" for name, one in kept.items() if name != "work-problem-…")   # nothing goes missing in silence
+    assert set(kept) == {"work-script", "work-voice-…", "work-film-…", "work-book-…", "work-problem-…", *TRACES, "Keep the video to download", "Keep the Short to download", "Keep the book to download"}
+    assert all(one.get("if-no-files-found") == "error" for name, one in kept.items() if name not in ("work-problem-…", *TRACES))   # nothing goes missing in silence
     assert all(one["overwrite"] is True and one["retention-days"] == (30 if name.startswith("Keep") else 1) for name, one in kept.items())
 
 
@@ -116,6 +117,29 @@ def test_every_stage_says_why_it_failed(id):
     assert last["with"]["key"] == f"{number}-{id}" + ("-${{ matrix.book.language }}" if id in LANGUAGES else "")
     ids = {step.get("id") for step in JOBS[id]["steps"]}
     assert set(re.findall(r"steps\.(\w+)\.outputs\.problem", last["with"]["problem"])) <= ids
+
+
+def test_run_notes_is_set_in_every_stage_job():
+    assert FLOW["env"]["RUN_NOTES"] == "hand-notes/run-notes" and not any("RUN_NOTES" in (one.get("env") or {}) for job in JOBS.values() for one in (job, *job["steps"]))
+
+
+def test_each_stage_uploads_hand_notes_always_before_failure_step():
+    """Also after a failure, and never in the way of the run."""
+    for id in ("find", "write", *LANGUAGES):
+        step = JOBS[id]["steps"][-2]
+        assert (step["name"], step["if"], step["continue-on-error"]) == ("Hand the notes on", "always()", True)
+        assert step["with"] == {"name": f"work-trace-{id}" + ("-${{ matrix.book.language }}" if id in LANGUAGES else ""), "path": "hand-notes", "if-no-files-found": "ignore", "retention-days": 1, "overwrite": True}
+        assert JOBS[id]["steps"][-1]["name"] == "Say why it failed"
+
+
+def test_notes_that_cannot_be_fetched_do_not_cost_the_reason():
+    (step,) = [step for step in JOBS["report"]["steps"] if step["name"] == "Get the notes"]
+    assert step["continue-on-error"] is True and step["with"]["pattern"] == "work-trace-*"
+
+
+def test_publish_traces_before_report():
+    names = [step["name"] for step in JOBS["publish"]["steps"]]
+    assert names.index("Get everything that was made") < names.index("Write how it was made") < names.index("Open the pull request")
 
 
 def test_every_output_that_is_read_is_there():

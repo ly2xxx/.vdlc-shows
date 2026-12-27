@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from actions import Run
 from conftest import FIXTURE
+from vdlc_shows.record import Run as Trace
 
 TESTS = Path(__file__).resolve().parent
 ENGINE, EPISODES = TESTS.parent, "shows/my/episodes"
@@ -28,6 +29,7 @@ RUNS = {"daily": ("", SCHEDULE, {}, MAIL),
         "one language": ("write-zh book-en pull", SCHEDULE, {}, {}),
         "quiet": ("news", SCHEDULE, {}, {}),
         "slow": ("slow-film", SCHEDULE, {}, {}),
+        "no page": ("slow-trace", SCHEDULE, {}, {}),
         "pick": ("", {"event_name": "issue_comment", "event": {"issue": {"number": 7}, "comment": {"id": 3, "body": "/pick 2 english $(touch hacked) `touch hacked`"}}}, {}, {}),
         "by hand": ("write", {"event_name": "workflow_dispatch", "event": {}}, {"issue": "7", "pick": "1", "note": "--louder", "language": "chinese"}, {}),
         "wrong pick": ("", {"event_name": "workflow_dispatch", "event": {}}, {"issue": "7", "pick": "9"}, {}),
@@ -70,6 +72,11 @@ class Rehearsal:
     def comments(self) -> list[str]:
         return self.told("comments.md").split("\n=====\n")[:-1]
 
+    def file(self, name: str) -> str:
+        """A file of the episode's first folder, as its pull request has it."""
+        branch = next(name for name in self.branches() if name != "main")
+        return git("show", f"{branch}:{EPISODES}/{branch.split('/')[1].rsplit('-', 1)[0]}/{name}", at=self.folder / "studio.git")
+
     def branches(self) -> list[str]:
         return git("branch", "--format=%(refname:short)", at=self.folder / "studio.git").split()
 
@@ -94,12 +101,13 @@ def test_a_daily_run_makes_the_first_story(runs):
     assert branch == f"test-night/{day}-{LIFT}-4.1"
     files = git("diff", "--name-only", "main", branch, at=run.folder / "studio.git").split()
     kept = ("check.json", "cover.jpg", "facts.json", "script.json", "script.md", "timing.json")
-    assert files == sorted(f"{EPISODES}/{day}-{LIFT}{end}/{name}" for end in ("", "-zh") for name in (*kept, f"test-night-{day}-{LIFT}{end}.pdf"))   # no video, no recording
+    assert files == sorted([f"{EPISODES}/{day}-{LIFT}{end}/{name}" for end in ("", "-zh") for name in (*kept, f"test-night-{day}-{LIFT}{end}.pdf")]
+                           + [f"{EPISODES}/{day}-{LIFT}/{name}" for name in ("how-it-was-made.md", "run.json")])   # no video, no recording
     assert git("log", "-1", "--format=%an|%s|%b", branch, at=run.folder / "studio.git").strip() == \
         "github-actions[bot]|Test Night episode: The $(touch hacked) `lift` / 你的腿|From #7. Run: https://github.com/owner/studio/actions/runs/99"
     name = f"test-night-{day}-{LIFT}"
     assert {each.name for each in run.run.artifacts.iterdir()} == {f"{name}-{kind}-{language}" for kind in ("video", "book") for language in ("en", "zh")} | {f"{name}-short-en"} \
-        | {"work-script"} | {f"work-{stage}-{language}" for stage in ("voice", "film", "book") for language in ("en", "zh")}
+        | {"work-script", "work-trace-find", "work-trace-write"} | {f"work-{what}{stage}-{language}" for what in ("", "trace-") for stage in ("voice", "film", "book") for language in ("en", "zh")}
 
 
 def test_a_run_after_the_same_news_makes_the_next_story(runs):
@@ -267,3 +275,48 @@ def test_a_failed_ping_warns_and_the_run_goes_on(runs):
     """test_what_fails_never_stops_the_rest checks what the same run still makes."""
     run = runs["trouble"]
     assert len(run.told("curl.txt").splitlines()) == 1 and "::warning::The usage ping failed; the run goes on." in run.run.logs["1 · Find the stories"]
+
+
+def test_every_machine_is_in_one_trace(runs):
+    run = Trace.model_validate_json(runs["daily"].file("run.json"))
+    whole, *spans = run.spans
+    assert whole.name == "Episode" and [one.name for one in spans if one.parent_id == whole.span_id][:3] == ["Find the stories", "Read the pick", "Write the script"]
+    assert sorted(f"{one.name} {one.attributes['episode'][11:]}" for one in spans if "episode" in one.attributes) == sorted(
+        [f"{name} {LIFT}{end}" for name in ("Record the voice", "Film the video", "Make the script book") for end in ("", "-zh")] + [f"Film the Short {LIFT}"])
+    assert (run.show, run.episode[11:], run.run_url, run.missing) == ("Test Night", LIFT, "https://github.com/owner/studio/actions/runs/99", []) and {one.status for one in spans} == {"OK"}
+    assert [[(each.part, each.line, each.facts) for each in one.evidence] for one in spans if one.name == "Name the facts"] == [[(1, 1, [1]), (2, 1, []), (2, 3, [])]] * 2
+
+
+def test_the_pull_request_links_how_it_was_made(runs):
+    page = runs["daily"].file("how-it-was-made.md")
+    assert re.search(rf"\[How this episode was made\]\(https://github.com/owner/studio/blob/test-night/[\w.-]+/{EPISODES}/[\w-]+-{LIFT}/how-it-was-made.md\)", runs["daily"].told("pull.md"))
+    assert "- **Record the voice: Chinese**, 0:0" in page and "1. The Lift Wants a Word" in page and "**No fact was found for these lines. Read them first:**\n\n- “please keep your legs" in page
+
+
+def test_a_story_that_failed_first_is_on_the_page(runs):
+    page = runs["trouble"].file("how-it-was-made.md")
+    assert "- Story 1: The Lift Wants a Word: no script passed its checks.\n" in page and "### Story 1: The Lift Wants a Word\n" in page and "### Story 2: A Chair Goes on Holiday\n" in page
+    assert "- **Record the voice**, 0:0" in page and "– went wrong: the voice model could not be downloaded\n" in page and "ffmpeg ended with 1: no space left" in page
+
+
+def test_a_failed_run_comments_the_short_versions(runs):
+    failure = runs["no script"].comments()[-1]
+    steps = failure[failure.index("<details><summary>What each step did</summary>\n\n- **Find the stories**, 0:0"):]
+    assert "\n- **Read the pick**, 0:0" in steps and steps.count("- Try 3: ") == 4 and "      - *shape* needed a title, " in steps and steps.endswith("\n\n</details>\n")
+    assert "What each step did" not in "".join(runs["trouble"].comments())   # there the page has it
+
+
+def test_no_key_and_no_other_article_text(runs):
+    """The words of an article are in the episode's own facts, and in no other place that people see."""
+    for name in ("daily", "trouble", "no script", "pick"):
+        run = runs[name]
+        notes = [file.read_text(encoding="utf-8") for file in run.run.artifacts.glob("work-trace-*/run-notes/*")]
+        assert len(notes) >= 6 and not any(secret in text for text in notes for secret in (*MAIL.values(), "Pick stories"))   # the last: the question with every article
+        others = {"The Lift Wants a Word", "A Chair Goes on Holiday"} - {json.loads(run.file("facts.json"))["story"]["title"]} if len(run.branches()) > 1 else {"The Lift Wants a Word", "A Chair Goes on Holiday"}
+        assert not any(f"Test Wire: {title}" in text for text in [*notes, *run.comments()] for title in others)
+
+
+def test_a_failed_trace_still_opens_the_pull_request(runs):
+    run = runs["no page"]
+    assert results(run, skipped="report") and "How this episode was made" not in run.told("pull.md") + run.comments()[-1]
+    assert "::warning title=Test Night::no page of how it was made; everything else goes on" in run.run.logs["6 · Open the pull request"]

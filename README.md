@@ -15,8 +15,8 @@ The design and what is done: [`docs/vdlc-shows.md`](docs/vdlc-shows.md).
 | 3 · Record the voice | The voice, for each language on its own from here | The voice and its length |
 | 4 · Film the video | The video, to download for 30 days. For a show with Shorts, then the Short, in the same way; one that fails stops nothing | Its length, size and loudness |
 | 5 · Make the script book | The PDF, the text and the cover, while the video is being filmed | Its pages |
-| 6 · Open the pull request | The pull request with the scripts and books, a comment on the issue and an email | A table of all that was made |
-| Report what went wrong | Only after a failure: a comment on the issue with the reason | The same |
+| 6 · Open the pull request | The pull request with the scripts, the books and a page of [how the episode was made](#the-runs-notes), a comment on the issue and an email | A table of all that was made |
+| Report what went wrong | Only after a failure: a comment on the issue with the reason, and without a pull request also what each step did | The same |
 
 A video, voice or book that fails never stops the pull request. A reply `/pick 2 focus on the price` on the issue makes another story, starting at job 2.
 
@@ -229,6 +229,8 @@ With `RUN_NOTES=notes`, each command that makes an episode leaves a file in that
 A step that is stopped leaves what it had. Beside each file is a short version of it, `.md`, with the steps and the rules that said no, but no question or answer. No setting or header is in the notes, and the value of a key, password, token or mail address is replaced by `***` wherever it turns up. If the notes can't be saved, there is a warning and the run goes on.
 
 `trace` makes one trace of them all, and a page to read on a phone. The page says how long each step took, why this story and not another, what each try got wrong, which line comes from which fact, the lines without one first, what the model was asked, and what was left out.
+
+The daily run always takes notes. Each job hands its own to the last one, which runs `trace`, and the pull request links the page. When no pull request opens, the comment on the issue has the short versions.
 
 ## Tests
 
