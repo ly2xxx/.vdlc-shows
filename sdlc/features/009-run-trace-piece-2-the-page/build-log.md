@@ -40,3 +40,25 @@ Deviations:
 - An unreadable answer to a private question is saved as `null`, the same as no answer. Its length was never saved; the question's length and fingerprint stay, as in piece 1.
 - `record.wrong` no longer starts with ": " for a file that is no JSON at all, where there is no field to name.
 
+## Phase 3: OpenTelemetry (chapter 8): the notes travel with the run.
+
+Status: done.
+
+Files: `.github/workflows/vdlc-github-show.yml`, `README.md`, `tests/actions.py`, `tests/stand_in.py`, `tests/test_workflow.py`, `tests/test_rehearsal.py`.
+
+Each stage's job hands its notes on, also after a failure, and the last job makes the trace and the page of them before it opens the pull request. When no pull request opens, the comment that says what went wrong has the short version of every step, folded.
+
+- `python -m pytest tests/test_workflow.py tests/test_rehearsal.py -v`: 57 passed.
+- The pipeline's check with `--full`: the Verify blocks of all three phases passed. The whole suite: 832 passed, 3 failed, all three only because this machine has no `misaki` and no `markdown` (`test_aloud.py` twice, `test_mail.py` once). They failed the same way before this work; GitHub's checks install both.
+
+Deviations:
+
+- The artifacts are named `work-trace-find`, `work-trace-write`, `work-trace-voice-<language>` and so on. With only the job's name, as in the plan, the English and the Chinese job would overwrite each other's notes.
+- `RUN_NOTES` is set once, for the whole workflow, and not in each job. The jobs that make nothing (`publish`, `report`) save no notes, because only the seven commands of an episode do.
+- Notes are in the folder `run-notes` inside the artifact, so that they can't mix with an episode's files when `publish` gets everything at once.
+- `trace` is followed by `|| echo "::warning …"` and has no `continue-on-error` beside it: the step then is green with a warning that says what is missing. The rehearsal "no page" ends the command early and shows that the pull request opens all the same.
+- `Get the notes` in the reporting job has `continue-on-error`: without the notes the reason still reaches the issue.
+- The fold in the comment is called "What each step did", which says more to a reader than "Run notes", and holds at most 45,000 letters.
+- `tests/actions.py` already knew `continue-on-error`. New are `always()` and `if-no-files-found: ignore`; the runs of `test_rehearsal.py` use both after real failures, so there are no extra workflows only to test them.
+- The stand-in model names one line without a fact and one fact that doesn't exist, too, so that a whole run shows how both are handled.
+
