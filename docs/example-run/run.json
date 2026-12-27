@@ -1,0 +1,1151 @@
+{
+  "version": 1,
+  "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+  "show": "Test Night",
+  "episode": "2026-12-27-a-kettle-learns-to-whistle",
+  "run_url": "https://example.com/a-run",
+  "missing": [],
+  "spans": [
+    {
+      "name": "Episode",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "dbfb2c0b766d363a",
+      "parent_id": null,
+      "start_time": "2026-12-27T05:02:02.680828Z",
+      "end_time": "2026-12-27T05:02:13.712089Z",
+      "status": "OK"
+    },
+    {
+      "name": "Find the stories",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "0bd0f50ef0afc8a5",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:02.680828Z",
+      "end_time": "2026-12-27T05:02:03.093277Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "items": 3,
+        "stories": [
+          "A Kettle Learns to Whistle · a small thing that a whole street heard",
+          "The Lift Wants a Word · a machine with manners"
+        ]
+      },
+      "events": [],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Choose the stories",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "cf96fe38ff55a902",
+      "parent_id": "0bd0f50ef0afc8a5",
+      "start_time": "2026-12-27T05:02:02.687350Z",
+      "end_time": "2026-12-27T05:02:03.091778Z",
+      "status": "OK",
+      "description": "",
+      "private": "the question holds the text of articles that are not this episode's",
+      "attributes": {},
+      "events": [],
+      "call": null,
+      "rules": [
+        {
+          "name": "Enough facts",
+          "needed": "40 words",
+          "found": "A Kettle Learns to Whistle: 78 words",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "Enough facts",
+          "needed": "40 words",
+          "found": "The Lift Wants a Word: 44 words",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "Enough facts",
+          "needed": "40 words",
+          "found": "A Chair Goes on Holiday: 15 words",
+          "passed": false,
+          "problems": [
+            "left out of the list"
+          ]
+        }
+      ],
+      "evidence": []
+    },
+    {
+      "name": "Ask the model",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "45a84482af307f47",
+      "parent_id": "cf96fe38ff55a902",
+      "start_time": "2026-12-27T05:02:02.688248Z",
+      "end_time": "2026-12-27T05:02:03.090131Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": {
+        "model": "deepseek-v4.1-flash:cloud",
+        "prompt": "",
+        "prompt_letters": 868,
+        "prompt_sha256": "cd948a422ed4f7f477f47ec99c9b1b569ec8ad14e9d4f40964ab2e424f5ed63c",
+        "continues": null,
+        "answer": {
+          "stories": [
+            {
+              "items": [
+                3
+              ],
+              "title": "A Kettle Learns to Whistle",
+              "why": "a small thing that a whole street heard",
+              "angle": "a",
+              "hook": "h",
+              "joke": "j"
+            },
+            {
+              "items": [
+                2
+              ],
+              "title": "The Lift Wants a Word",
+              "why": "a machine with manners",
+              "angle": "a",
+              "hook": "h",
+              "joke": "j"
+            },
+            {
+              "items": [
+                1
+              ],
+              "title": "A Chair Goes on Holiday",
+              "why": "a chair alone on a beach",
+              "angle": "a",
+              "hook": "h",
+              "joke": "j"
+            }
+          ]
+        },
+        "input_tokens": 217,
+        "output_tokens": 200,
+        "requests": 1
+      },
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Read the pick",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "ef449ae398769728",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:03.225593Z",
+      "end_time": "2026-12-27T05:02:03.238522Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "number": 1,
+        "story": "A Kettle Learns to Whistle",
+        "languages": [
+          "en"
+        ],
+        "note": "",
+        "asked_by": "the run"
+      },
+      "events": [],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Write the script",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "79f3abdfbb105751",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:03.376449Z",
+      "end_time": "2026-12-27T05:02:05.032737Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Story 1",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "77ec129fab3d9951",
+      "parent_id": "79f3abdfbb105751",
+      "start_time": "2026-12-27T05:02:03.382349Z",
+      "end_time": "2026-12-27T05:02:05.030602Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "title": "A Kettle Learns to Whistle"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:03.383257Z",
+          "attributes": {
+            "text": "## Story 1: A Kettle Learns to Whistle"
+          }
+        },
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:03.384188Z",
+          "attributes": {
+            "text": "### English"
+          }
+        },
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:04.619485Z",
+          "attributes": {
+            "text": "- Clips for the Short, ranked by the model: part 4 (NO WAY TO SWITCH IT OFF), part 6 (ONE LAST WHISTLE)"
+          }
+        },
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:05.030239Z",
+          "attributes": {
+            "text": "- **The Kettle That Won't Stop**, about 2:39; names to read: Won't, Things, Sleep, Mind"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [
+        {
+          "name": "Enough facts",
+          "needed": "40 words",
+          "found": "73 words",
+          "passed": true,
+          "problems": []
+        }
+      ],
+      "evidence": []
+    },
+    {
+      "name": "Try 1",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "cef74da778d7b14e",
+      "parent_id": "77ec129fab3d9951",
+      "start_time": "2026-12-27T05:02:03.384824Z",
+      "end_time": "2026-12-27T05:02:03.795451Z",
+      "status": "ERROR",
+      "description": "1 problem(s)",
+      "private": "",
+      "attributes": {
+        "language": "en"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:03.795386Z",
+          "attributes": {
+            "text": "- Try 1: 1 problem(s)\n  - segment 3 line 2 text: number 43 is not in the facts"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [
+        {
+          "name": "facts",
+          "needed": "something to check the set against",
+          "found": "6 texts",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "shape",
+          "needed": "a title, a logline, an end card and 6 to 9 segments, each with a hook, a card and lines",
+          "found": "6 segments",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "length",
+          "needed": "120 to 185 seconds",
+          "found": "159 seconds",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "language",
+          "needed": "English",
+          "found": "0 of 47 texts have Chinese characters",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "numbers",
+          "needed": "no number that is not in the facts",
+          "found": "43",
+          "passed": false,
+          "problems": [
+            "segment 3 line 2 text: number 43 is not in the facts"
+          ]
+        },
+        {
+          "name": "the show's own",
+          "needed": "what only this show asks of a set",
+          "found": "0 problem(s)",
+          "passed": true,
+          "problems": []
+        }
+      ],
+      "evidence": []
+    },
+    {
+      "name": "Ask the model",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "18ca64a5166ac743",
+      "parent_id": "cef74da778d7b14e",
+      "start_time": "2026-12-27T05:02:03.385918Z",
+      "end_time": "2026-12-27T05:02:03.787890Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": {
+        "model": "deepseek-v4.1-flash:cloud",
+        "prompt": "Write Pip's set. Language: en.\n\n{\"fetched\": \"2026-12-27T05:02Z\", \"rule\": \"Every number, name and claim in the script comes from the sections below.\", \"story\": {\"title\": \"A Kettle Learns to Whistle\", \"why\": \"a small thing that a whole street heard\", \"angle\": \"a\", \"hook\": \"h\", \"joke\": \"j\"}, \"sections\": [{\"title\": \"Test Wire: A Kettle Learns to Whistle (2026-12-23)\", \"lines\": [\"A kettle in a flat above a bakery whistled 7 times on Tuesday, and the neighbours counted every one of them aloud.\", \"Its maker says a new lid lets it play a tune when the water is ready.\", \"The kettle costs 40 pounds, twice as much as the old one.\", \"The tune can't be switched off before the water boils.\", \"The bakery sold more rolls that morning, because its customers stayed to listen.\"]}]}",
+        "prompt_letters": 773,
+        "prompt_sha256": "262569725ff46f7248110a194b1cfa9d7dcb3c205b55fba748cc3a94d866eee0",
+        "continues": null,
+        "answer": {
+          "title": "The Kettle That Won't Stop",
+          "logline": "Test Wire: a new kettle plays a tune when the water is ready, and nobody can switch it off.",
+          "end_card": [
+            "Test Night",
+            "Tea is ready. Everyone knows."
+          ],
+          "segments": [
+            {
+              "name": "The kettle",
+              "hook": "A KETTLE WITH OPINIONS",
+              "card": {
+                "type": "title",
+                "title": "A kettle learns a tune",
+                "subtitle": "And so does the street"
+              },
+              "lines": [
+                {
+                  "text": "Good evening. I repair kettles. It is quiet work, or it was until Tuesday.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "On Tuesday a kettle in a flat above a bakery whistled 7 times.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The neighbours counted every whistle out loud. That is not a street, that is a choir with a landlord.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I have had marriages with less counting.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The lid",
+              "hook": "THE LID DID IT",
+              "card": {
+                "type": "stat",
+                "big": "7",
+                "label": "whistles, counted aloud"
+              },
+              "lines": [
+                {
+                  "text": "The maker says there is a new lid, and the lid plays a tune when the water is ready.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "A tune. My old kettle had one note, and the note was panic.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I liked panic. You knew where you were with panic. You were in the kitchen, running.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Now you stand there, waiting for the chorus, with a dry tea bag in your hand like a ticket.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The price",
+              "hook": "TWICE THE PRICE",
+              "card": {
+                "type": "stat",
+                "big": "40",
+                "label": "pounds, twice the old one"
+              },
+              "lines": [
+                {
+                  "text": "It costs 40 pounds. That is twice as much as the old one.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "So the water is the same water, but 43 per cent prouder.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "For that money I expect it to pour, and to ask how my mother is.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The old one never asked either, but the old one never raised my hopes.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The switch",
+              "hook": "NO WAY TO SWITCH IT OFF",
+              "card": {
+                "type": "list",
+                "title": "Things with no off switch",
+                "items": [
+                  "The tune",
+                  "My neighbour",
+                  "The tune again"
+                ]
+              },
+              "lines": [
+                {
+                  "text": "Here is the best part. You can't switch the tune off before the water boils.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The only way to stop it is to finish. That is not a kettle, that is my piano teacher.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I tried a towel over it. Now it sounds like a ghost who wants tea.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I tried talking to it. My wife came in, looked at us both, and made coffee.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The bakery",
+              "hook": "WHO MADE MONEY?",
+              "card": {
+                "type": "score",
+                "away": {
+                  "name": "Sleep",
+                  "score": 0
+                },
+                "home": {
+                  "name": "Rolls",
+                  "score": 7
+                }
+              },
+              "lines": [
+                {
+                  "text": "And who is happy? The bakery downstairs. It sold more rolls that morning.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Its customers stayed to listen. They came for bread and got a concert.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Nobody has ever stayed to listen to me repair a kettle. I have even hummed.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "So now the bakery wants the window open, and the street wants it shut, and the kettle wants applause.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The end",
+              "hook": "ONE LAST WHISTLE",
+              "card": {
+                "type": "title",
+                "title": "Good night"
+              },
+              "lines": [
+                {
+                  "text": "A customer brought me one yesterday and said, please, make it stop.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I opened the lid, I looked inside, and I did what a professional does.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I made two cups of tea and we both waited for the chorus.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "It was the best chorus of my life. I have been Pip. Mind the steam.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            }
+          ]
+        },
+        "input_tokens": 193,
+        "output_tokens": 200,
+        "requests": 1
+      },
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Try 2",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "f993ad8dae5070c9",
+      "parent_id": "77ec129fab3d9951",
+      "start_time": "2026-12-27T05:02:03.796877Z",
+      "end_time": "2026-12-27T05:02:04.208751Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "language": "en"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:04.208584Z",
+          "attributes": {
+            "text": "- Try 2: passed"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [
+        {
+          "name": "facts",
+          "needed": "something to check the set against",
+          "found": "6 texts",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "shape",
+          "needed": "a title, a logline, an end card and 6 to 9 segments, each with a hook, a card and lines",
+          "found": "6 segments",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "length",
+          "needed": "120 to 185 seconds",
+          "found": "160 seconds",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "language",
+          "needed": "English",
+          "found": "0 of 47 texts have Chinese characters",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "numbers",
+          "needed": "no number that is not in the facts",
+          "found": "none",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "the show's own",
+          "needed": "what only this show asks of a set",
+          "found": "0 problem(s)",
+          "passed": true,
+          "problems": []
+        }
+      ],
+      "evidence": []
+    },
+    {
+      "name": "Ask the model",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "65b63080267d4295",
+      "parent_id": "f993ad8dae5070c9",
+      "start_time": "2026-12-27T05:02:03.798667Z",
+      "end_time": "2026-12-27T05:02:04.200666Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": {
+        "model": "deepseek-v4.1-flash:cloud",
+        "prompt": "\n\nPrevious problems: fix every one and answer again\n- segment 3 line 2 text: number 43 is not in the facts\n\nYour previous answer\n{\"lang\": \"en\", \"title\": \"The Kettle That Won't Stop\", \"logline\": \"Test Wire: a new kettle plays a tune when the water is ready, and nobody can switch it off.\", \"end_card\": [\"Test Night\", \"Tea is ready. Everyone knows.\"], \"segments\": [{\"name\": \"The kettle\", \"hook\": \"A KETTLE WITH OPINIONS\", \"card\": {\"type\": \"title\", \"title\": \"A kettle learns a tune\", \"subtitle\": \"And so does the street\"}, \"lines\": [{\"text\": \"Good evening. I repair kettles. It is quiet work, or it was until Tuesday.\", \"mood\": \"deadpan\"}, {\"text\": \"On Tuesday a kettle in a flat above a bakery whistled 7 times.\", \"mood\": \"deadpan\"}, {\"text\": \"The neighbours counted every whistle out loud. That is not a street, that is a choir with a landlord.\", \"mood\": \"deadpan\"}, {\"text\": \"I have had marriages with less counting.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}, {\"name\": \"The lid\", \"hook\": \"THE LID DID IT\", \"card\": {\"type\": \"stat\", \"big\": \"7\", \"label\": \"whistles, counted aloud\"}, \"lines\": [{\"text\": \"The maker says there is a new lid, and the lid plays a tune when the water is ready.\", \"mood\": \"deadpan\"}, {\"text\": \"A tune. My old kettle had one note, and the note was panic.\", \"mood\": \"deadpan\"}, {\"text\": \"I liked panic. You knew where you were with panic. You were in the kitchen, running.\", \"mood\": \"deadpan\"}, {\"text\": \"Now you stand there, waiting for the chorus, with a dry tea bag in your hand like a ticket.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}, {\"name\": \"The price\", \"hook\": \"TWICE THE PRICE\", \"card\": {\"type\": \"stat\", \"big\": \"40\", \"label\": \"pounds, twice the old one\"}, \"lines\": [{\"text\": \"It costs 40 pounds. That is twice as much as the old one.\", \"mood\": \"deadpan\"}, {\"text\": \"So the water is the same water, but 43 per cent prouder.\", \"mood\": \"deadpan\"}, {\"text\": \"For that money I expect it to pour, and to ask how my mother is.\", \"mood\": \"deadpan\"}, {\"text\": \"The old one never asked either, but the old one never raised my hopes.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}, {\"name\": \"The switch\", \"hook\": \"NO WAY TO SWITCH IT OFF\", \"card\": {\"type\": \"list\", \"title\": \"Things with no off switch\", \"items\": [\"The tune\", \"My neighbour\", \"The tune again\"]}, \"lines\": [{\"text\": \"Here is the best part. You can't switch the tune off before the water boils.\", \"mood\": \"deadpan\"}, {\"text\": \"The only way to stop it is to finish. That is not a kettle, that is my piano teacher.\", \"mood\": \"deadpan\"}, {\"text\": \"I tried a towel over it. Now it sounds like a ghost who wants tea.\", \"mood\": \"deadpan\"}, {\"text\": \"I tried talking to it. My wife came in, looked at us both, and made coffee.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}, {\"name\": \"The bakery\", \"hook\": \"WHO MADE MONEY?\", \"card\": {\"type\": \"score\", \"away\": {\"name\": \"Sleep\", \"score\": 0}, \"home\": {\"name\": \"Rolls\", \"score\": 7}}, \"lines\": [{\"text\": \"And who is happy? The bakery downstairs. It sold more rolls that morning.\", \"mood\": \"deadpan\"}, {\"text\": \"Its customers stayed to listen. They came for bread and got a concert.\", \"mood\": \"deadpan\"}, {\"text\": \"Nobody has ever stayed to listen to me repair a kettle. I have even hummed.\", \"mood\": \"deadpan\"}, {\"text\": \"So now the bakery wants the window open, and the street wants it shut, and the kettle wants applause.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}, {\"name\": \"The end\", \"hook\": \"ONE LAST WHISTLE\", \"card\": {\"type\": \"title\", \"title\": \"Good night\"}, \"lines\": [{\"text\": \"A customer brought me one yesterday and said, please, make it stop.\", \"mood\": \"deadpan\"}, {\"text\": \"I opened the lid, I looked inside, and I did what a professional does.\", \"mood\": \"deadpan\"}, {\"text\": \"I made two cups of tea and we both waited for the chorus.\", \"mood\": \"deadpan\"}, {\"text\": \"It was the best chorus of my life. I have been Pip. Mind the steam.\", \"mood\": \"deadpan\", \"beat\": \"big laugh\"}]}]}",
+        "prompt_letters": 4685,
+        "prompt_sha256": "6681c37f0595f50239783479a680a9df8d13908c076eab28e8b36b2bb1c890c7",
+        "continues": "18ca64a5166ac743",
+        "answer": {
+          "title": "The Kettle That Won't Stop",
+          "logline": "Test Wire: a new kettle plays a tune when the water is ready, and nobody can switch it off.",
+          "end_card": [
+            "Test Night",
+            "Tea is ready. Everyone knows."
+          ],
+          "segments": [
+            {
+              "name": "The kettle",
+              "hook": "A KETTLE WITH OPINIONS",
+              "card": {
+                "type": "title",
+                "title": "A kettle learns a tune",
+                "subtitle": "And so does the street"
+              },
+              "lines": [
+                {
+                  "text": "Good evening. I repair kettles. It is quiet work, or it was until Tuesday.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "On Tuesday a kettle in a flat above a bakery whistled 7 times.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The neighbours counted every whistle out loud. That is not a street, that is a choir with a landlord.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I have had marriages with less counting.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The lid",
+              "hook": "THE LID DID IT",
+              "card": {
+                "type": "stat",
+                "big": "7",
+                "label": "whistles, counted aloud"
+              },
+              "lines": [
+                {
+                  "text": "The maker says there is a new lid, and the lid plays a tune when the water is ready.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "A tune. My old kettle had one note, and the note was panic.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I liked panic. You knew where you were with panic. You were in the kitchen, running.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Now you stand there, waiting for the chorus, with a dry tea bag in your hand like a ticket.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The price",
+              "hook": "TWICE THE PRICE",
+              "card": {
+                "type": "stat",
+                "big": "40",
+                "label": "pounds, twice the old one"
+              },
+              "lines": [
+                {
+                  "text": "It costs 40 pounds. That is twice as much as the old one.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "So the water is the same water, but now it has a manager.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "For that money I expect it to pour, and to ask how my mother is.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The old one never asked either, but the old one never raised my hopes.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The switch",
+              "hook": "NO WAY TO SWITCH IT OFF",
+              "card": {
+                "type": "list",
+                "title": "Things with no off switch",
+                "items": [
+                  "The tune",
+                  "My neighbour",
+                  "The tune again"
+                ]
+              },
+              "lines": [
+                {
+                  "text": "Here is the best part. You can't switch the tune off before the water boils.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "The only way to stop it is to finish. That is not a kettle, that is my piano teacher.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I tried a towel over it. Now it sounds like a ghost who wants tea.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I tried talking to it. My wife came in, looked at us both, and made coffee.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The bakery",
+              "hook": "WHO MADE MONEY?",
+              "card": {
+                "type": "score",
+                "away": {
+                  "name": "Sleep",
+                  "score": 0
+                },
+                "home": {
+                  "name": "Rolls",
+                  "score": 7
+                }
+              },
+              "lines": [
+                {
+                  "text": "And who is happy? The bakery downstairs. It sold more rolls that morning.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Its customers stayed to listen. They came for bread and got a concert.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "Nobody has ever stayed to listen to me repair a kettle. I have even hummed.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "So now the bakery wants the window open, and the street wants it shut, and the kettle wants applause.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            },
+            {
+              "name": "The end",
+              "hook": "ONE LAST WHISTLE",
+              "card": {
+                "type": "title",
+                "title": "Good night"
+              },
+              "lines": [
+                {
+                  "text": "A customer brought me one yesterday and said, please, make it stop.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I opened the lid, I looked inside, and I did what a professional does.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "I made two cups of tea and we both waited for the chorus.",
+                  "mood": "deadpan"
+                },
+                {
+                  "text": "It was the best chorus of my life. I have been Pip. Mind the steam.",
+                  "mood": "deadpan",
+                  "beat": "big laugh"
+                }
+              ]
+            }
+          ]
+        },
+        "input_tokens": 1171,
+        "output_tokens": 200,
+        "requests": 1
+      },
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Choose the Short's clips",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "15d0f2d573dd40a0",
+      "parent_id": "77ec129fab3d9951",
+      "start_time": "2026-12-27T05:02:04.210607Z",
+      "end_time": "2026-12-27T05:02:04.617575Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "how": "ranked by the model",
+        "clips": [
+          "part 4, lines 1 to 4: the piano teacher and the ghost: two laughs that need no more than the first line",
+          "part 6, lines 1 to 4: it ends the story"
+        ]
+      },
+      "events": [],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Ask the model",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "d969b4d5321c69e1",
+      "parent_id": "15d0f2d573dd40a0",
+      "start_time": "2026-12-27T05:02:04.213002Z",
+      "end_time": "2026-12-27T05:02:04.615262Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": {
+        "model": "deepseek-v4.1-flash:cloud",
+        "prompt": "Choose the best moments of a stand-up set for a YouTube Short: one upright video of at most 45 seconds, for people who have never seen the show.\nThe show is Test Night. The comic is Pip, a cartoon character. This headline stays on the screen the whole time: The Kettle That Won't Stop\nThe story: Test Wire: a new kettle plays a tune when the water is ready, and nobody can switch it off.\n\nThe set. After each line: its length, and how the room reacts.\n\nPart 1 (on the screen: A KETTLE WITH OPINIONS)\n  1. Good evening. I repair kettles. It is quiet work, or it was until Tuesday. (5 s)\n  2. On Tuesday a kettle in a flat above a bakery whistled 7 times. (5 s)\n  3. The neighbours counted every whistle out loud. That is not a street, that is a choir with a landlord. (7 s)\n  4. I have had marriages with less counting. (3 s, big laugh)\n\nPart 2 (on the screen: THE LID DID IT)\n  1. The maker says there is a new lid, and the lid plays a tune when the water is ready. (7 s)\n  2. A tune. My old kettle had one note, and the note was panic. (5 s)\n  3. I liked panic. You knew where you were with panic. You were in the kitchen, running. (6 s)\n  4. Now you stand there, waiting for the chorus, with a dry tea bag in your hand like a ticket. (7 s, big laugh)\n\nPart 3 (on the screen: TWICE THE PRICE)\n  1. It costs 40 pounds. That is twice as much as the old one. (5 s)\n  2. So the water is the same water, but now it has a manager. (5 s)\n  3. For that money I expect it to pour, and to ask how my mother is. (6 s)\n  4. The old one never asked either, but the old one never raised my hopes. (5 s, big laugh)\n\nPart 4 (on the screen: NO WAY TO SWITCH IT OFF)\n  1. Here is the best part. You can't switch the tune off before the water boils. (6 s)\n  2. The only way to stop it is to finish. That is not a kettle, that is my piano teacher. (7 s)\n  3. I tried a towel over it. Now it sounds like a ghost who wants tea. (6 s)\n  4. I tried talking to it. My wife came in, looked at us both, and made coffee. (6 s, big laugh)\n\nPart 5 (on the screen: WHO MADE MONEY?)\n  1. And who is happy? The bakery downstairs. It sold more rolls that morning. (5 s)\n  2. Its customers stayed to listen. They came for bread and got a concert. (5 s)\n  3. Nobody has ever stayed to listen to me repair a kettle. I have even hummed. (6 s)\n  4. So now the bakery wants the window open, and the street wants it shut, and the kettle wants applause. (7 s, big laugh)\n\nPart 6 (on the screen: ONE LAST WHISTLE)\n  1. A customer brought me one yesterday and said, please, make it stop. (5 s)\n  2. I opened the lid, I looked inside, and I did what a professional does. (5 s)\n  3. I made two cups of tea and we both waited for the chorus. (5 s)\n  4. It was the best chorus of my life. I have been Pip. Mind the steam. (6 s, big laugh)\n\nRank the 5 best clips, the funniest first. The video plays them in your order, as many as fit.\n- A clip is a part from its first line up to a punchline, which is a line with a laugh. The first lines say what happened, so they always play. Stop at the best laugh.\n- Funny means that a stranger would repeat it to a friend: a surprise, a clear picture, or a feeling everybody knows. The marked laughs only say where the punchlines are, so judge the words yourself.\n- Nobody has heard the other parts. A later part often comes back to an earlier joke, such as \"that kettle again\": a stranger doesn't get it, so leave it out. For each clip, say in \"needs\" what a stranger must have heard in another part, or \"nothing\".\n- The first clip decides whether anyone stays: a stranger must see at once what it is about.\n- Of two equally funny clips, the shorter one first. No clip that only says goodbye. One clip from a part at most.\nAnswer with one JSON object: {\"clips\": [{\"part\": 4, \"to\": 2, \"needs\": \"nothing\", \"why\": \"in at most 12 words, why it is funny\"}]}",
+        "prompt_letters": 3845,
+        "prompt_sha256": "97efdb8aff32729f5eba3704c29660c5634ad49cd5aecb3011ba10e564cc39ef",
+        "continues": null,
+        "answer": {
+          "clips": [
+            {
+              "part": 4,
+              "to": 4,
+              "why": "the piano teacher and the ghost: two laughs that need no more than the first line"
+            },
+            {
+              "part": 6,
+              "to": 4,
+              "why": "it ends the story"
+            }
+          ]
+        },
+        "input_tokens": 961,
+        "output_tokens": 200,
+        "requests": 1
+      },
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Name the facts",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "815131c22b6bd58e",
+      "parent_id": "77ec129fab3d9951",
+      "start_time": "2026-12-27T05:02:04.619586Z",
+      "end_time": "2026-12-27T05:02:05.027671Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "language": "en"
+      },
+      "events": [],
+      "call": null,
+      "rules": [
+        {
+          "name": "named facts exist",
+          "needed": "facts from 1 to 5, lines of the set",
+          "found": "0 that don't exist",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "name": "every line about the news has a fact",
+          "needed": "a fact for each",
+          "found": "7 of 8 lines have one",
+          "passed": false,
+          "problems": [
+            "part 5, line 4 has no fact"
+          ]
+        }
+      ],
+      "evidence": [
+        {
+          "part": 1,
+          "line": 2,
+          "facts": [
+            1
+          ]
+        },
+        {
+          "part": 1,
+          "line": 3,
+          "facts": [
+            1
+          ]
+        },
+        {
+          "part": 2,
+          "line": 1,
+          "facts": [
+            2
+          ]
+        },
+        {
+          "part": 3,
+          "line": 1,
+          "facts": [
+            3
+          ]
+        },
+        {
+          "part": 4,
+          "line": 1,
+          "facts": [
+            4
+          ]
+        },
+        {
+          "part": 5,
+          "line": 1,
+          "facts": [
+            5
+          ]
+        },
+        {
+          "part": 5,
+          "line": 2,
+          "facts": [
+            5
+          ]
+        },
+        {
+          "part": 5,
+          "line": 4,
+          "facts": []
+        }
+      ]
+    },
+    {
+      "name": "Ask the model",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "0bc75fa4dea89b80",
+      "parent_id": "815131c22b6bd58e",
+      "start_time": "2026-12-27T05:02:04.621755Z",
+      "end_time": "2026-12-27T05:02:05.024181Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {},
+      "events": [],
+      "call": {
+        "model": "deepseek-v4.1-flash:cloud",
+        "prompt": "Name the facts\nBelow are the numbered facts of a news story and the lines of a stand-up set about it. Each line begins with its part and its number in that part.\nFor every line that says something about the news, give the numbers of the facts that say the same. If a line says something about the news that no\nfact says, give it with an empty list: that is the most important thing to find. Leave out lines that are only a joke, a greeting, a question to the\nroom or the comic's own life.\n\nThe facts:\n1. [Test Wire: A Kettle Learns to Whistle (2026-12-23)] A kettle in a flat above a bakery whistled 7 times on Tuesday, and the neighbours counted every one of them aloud.\n2. [Test Wire: A Kettle Learns to Whistle (2026-12-23)] Its maker says a new lid lets it play a tune when the water is ready.\n3. [Test Wire: A Kettle Learns to Whistle (2026-12-23)] The kettle costs 40 pounds, twice as much as the old one.\n4. [Test Wire: A Kettle Learns to Whistle (2026-12-23)] The tune can't be switched off before the water boils.\n5. [Test Wire: A Kettle Learns to Whistle (2026-12-23)] The bakery sold more rolls that morning, because its customers stayed to listen.\n\nThe set:\npart 1, line 1: Good evening. I repair kettles. It is quiet work, or it was until Tuesday.\npart 1, line 2: On Tuesday a kettle in a flat above a bakery whistled 7 times.\npart 1, line 3: The neighbours counted every whistle out loud. That is not a street, that is a choir with a landlord.\npart 1, line 4: I have had marriages with less counting.\npart 2, line 1: The maker says there is a new lid, and the lid plays a tune when the water is ready.\npart 2, line 2: A tune. My old kettle had one note, and the note was panic.\npart 2, line 3: I liked panic. You knew where you were with panic. You were in the kitchen, running.\npart 2, line 4: Now you stand there, waiting for the chorus, with a dry tea bag in your hand like a ticket.\npart 3, line 1: It costs 40 pounds. That is twice as much as the old one.\npart 3, line 2: So the water is the same water, but now it has a manager.\npart 3, line 3: For that money I expect it to pour, and to ask how my mother is.\npart 3, line 4: The old one never asked either, but the old one never raised my hopes.\npart 4, line 1: Here is the best part. You can't switch the tune off before the water boils.\npart 4, line 2: The only way to stop it is to finish. That is not a kettle, that is my piano teacher.\npart 4, line 3: I tried a towel over it. Now it sounds like a ghost who wants tea.\npart 4, line 4: I tried talking to it. My wife came in, looked at us both, and made coffee.\npart 5, line 1: And who is happy? The bakery downstairs. It sold more rolls that morning.\npart 5, line 2: Its customers stayed to listen. They came for bread and got a concert.\npart 5, line 3: Nobody has ever stayed to listen to me repair a kettle. I have even hummed.\npart 5, line 4: So now the bakery wants the window open, and the street wants it shut, and the kettle wants applause.\npart 6, line 1: A customer brought me one yesterday and said, please, make it stop.\npart 6, line 2: I opened the lid, I looked inside, and I did what a professional does.\npart 6, line 3: I made two cups of tea and we both waited for the chorus.\npart 6, line 4: It was the best chorus of my life. I have been Pip. Mind the steam.\n\nAnswer JSON: {\"lines\": [{\"part\": 1, \"line\": 2, \"facts\": [3, 5]}, {\"part\": 4, \"line\": 1, \"facts\": []}]}\n",
+        "prompt_letters": 3407,
+        "prompt_sha256": "2ca0ef8e5c21127b9e120afc127017f938ce6ce5602d91c07a1589123a47f004",
+        "continues": null,
+        "answer": {
+          "lines": [
+            {
+              "part": 1,
+              "line": 2,
+              "facts": [
+                1
+              ]
+            },
+            {
+              "part": 1,
+              "line": 3,
+              "facts": [
+                1
+              ]
+            },
+            {
+              "part": 2,
+              "line": 1,
+              "facts": [
+                2
+              ]
+            },
+            {
+              "part": 3,
+              "line": 1,
+              "facts": [
+                3
+              ]
+            },
+            {
+              "part": 4,
+              "line": 1,
+              "facts": [
+                4
+              ]
+            },
+            {
+              "part": 5,
+              "line": 1,
+              "facts": [
+                5
+              ]
+            },
+            {
+              "part": 5,
+              "line": 2,
+              "facts": [
+                5
+              ]
+            },
+            {
+              "part": 5,
+              "line": 4,
+              "facts": []
+            }
+          ]
+        },
+        "input_tokens": 851,
+        "output_tokens": 200,
+        "requests": 1
+      },
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Record the voice",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "0a1f05a2d353ff80",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:05.771701Z",
+      "end_time": "2026-12-27T05:02:05.808565Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "episode": "2026-12-27-a-kettle-learns-to-whistle"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:05.808472Z",
+          "attributes": {
+            "text": "The voice pip-en, 24 lines, 1:30 of speech"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Film the video",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "52f550468f2ab807",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:06.580076Z",
+      "end_time": "2026-12-27T05:02:10.854623Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "episode": "2026-12-27-a-kettle-learns-to-whistle"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:10.854509Z",
+          "attributes": {
+            "text": "**test-night-2026-12-27-a-kettle-learns-to-whistle.mp4**: 1:59, 0.0 MB, -15.0 LUFS"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Film the Short",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "dc5aa4cf9a121fac",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:11.652032Z",
+      "end_time": "2026-12-27T05:02:13.437410Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "episode": "2026-12-27-a-kettle-learns-to-whistle"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:13.437222Z",
+          "attributes": {
+            "text": "**test-night-2026-12-27-a-kettle-learns-to-whistle-short.mp4**: 0:40, 0.0 MB, -15.0 LUFS"
+          }
+        },
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:13.437324Z",
+          "attributes": {
+            "text": "- NO WAY TO SWITCH IT OFF: I tried talking to it. My wife came in, looked at us both, and made coffee."
+          }
+        },
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:13.437344Z",
+          "attributes": {
+            "text": "- ONE LAST WHISTLE: It was the best chorus of my life. I have been Pip. Mind the steam."
+          }
+        }
+      ],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    },
+    {
+      "name": "Make the script book",
+      "trace_id": "dbfb2c0b766d363af6d139523a14345e",
+      "span_id": "e65080ec63eca6b7",
+      "parent_id": "dbfb2c0b766d363a",
+      "start_time": "2026-12-27T05:02:13.666526Z",
+      "end_time": "2026-12-27T05:02:13.712089Z",
+      "status": "OK",
+      "description": "",
+      "private": "",
+      "attributes": {
+        "episode": "2026-12-27-a-kettle-learns-to-whistle"
+      },
+      "events": [
+        {
+          "name": "say",
+          "timestamp": "2026-12-27T05:02:13.712017Z",
+          "attributes": {
+            "text": "**test-night-2026-12-27-a-kettle-learns-to-whistle.pdf**: 9 pages"
+          }
+        }
+      ],
+      "call": null,
+      "rules": [],
+      "evidence": []
+    }
+  ]
+}

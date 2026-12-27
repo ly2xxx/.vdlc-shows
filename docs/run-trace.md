@@ -44,6 +44,13 @@ Read from the code and the packages on 2026-12-27. Use these exactly.
 - In the file the `prompt` of a private question is empty, with its length and fingerprint kept, and one with `continues` has only what follows the whole prompt of that span.
 - `llm._send(prompt, model, timeout) -> dict` is the one request to the service; `tests/stand_in.py` and the fixture `desk` of `test_write.py` replace it. `scripts.rules(show, script, facts, language) -> list[Rule]` asks the six rules, and `scripts.check` reads its problems from them.
 
+**Piece 2: The page in every pull request.** Beside each episode's first script are `run.json` (a `record.Run`) and `how-it-was-made.md`, which its pull request links.
+
+- `vdlc_shows/sourced.py`: `numbered(facts)`, `prompt(script, facts)`, `evidence(show, script, facts)`. The span "Name the facts" (`language`), in the span of the story, has the question, the evidence and its two rules. `record.Evidence` is `part`, `line`, `facts`.
+- `vdlc_shows/trace.py`: `saving()`, `join(folder, show, episode) -> record.Run`. Beside each notes file is its short version, `.md`.
+- `vdlc_shows/page.py`: `page(run, books)`, `short_version(notes)`. `episode.PAGE` is the page's file name. The command: `trace --show --made --notes`.
+- The workflow: `RUN_NOTES` is `hand-notes/run-notes`; the artifacts are `work-trace-find`, `work-trace-write`, `work-trace-voice-<language>`, `…-film-…`, `…-book-…`; "Write how it was made" in job 6; "What each step did" in the comment when no pull request opened.
+
 ## Piece 1: The run's notes
 
 With `RUN_NOTES=notes`, each command leaves a file that says what it did, how long it took and why.
