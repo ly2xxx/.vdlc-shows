@@ -26,6 +26,8 @@ def chat(prompt, model):
         return {"stories": [{"items": [one["n"]], "title": one["title"], "why": "why", "angle": "angle", "hook": "hook", "joke": "joke"} for one in reversed(news)]}
     if prompt.startswith("Choose the best moments"):
         return {"clips": [{"part": 3, "to": 4, "needs": "nothing"}, {"part": 1, "to": 4, "needs": "nothing"}, {"part": 9, "to": 1}]}
+    if prompt.startswith("Name the facts"):
+        return {"lines": [{"part": 1, "line": 1, "facts": [1]}, {"part": 2, "line": 3, "facts": []}, {"part": 2, "line": 1, "facts": [99]}]}
     if "write" in FAILS or any(f"write-{word}" in FAILS and word in prompt for word in ("Lift", "Chair", "zh")):
         return {"title": "Not a script"}
     if "zh" in prompt.splitlines()[0]:

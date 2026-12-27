@@ -11,6 +11,7 @@ from . import short, timing
 from .settings import LANGUAGES, Show
 
 GITHUB = "https://github.com"
+PAGE = "how-it-was-made.md"   # what `trace` writes beside the script
 
 
 def _load(path: Path) -> dict:
@@ -117,6 +118,8 @@ def report(show: Show, made: Path, out_dir: Path, links: dict | None = None, ski
         title = " / ".join(book.title for book in books)
         cover = _address(books[0].folder / "cover.jpg", "raw") if (books[0].folder / "cover.jpg").is_file() else ""
         what = ([f'<img src="{cover}" width="480" alt="The cover">', ""] if cover else []) + [text for book in books for text in (said(book.script["logline"]), "")] + table(books, failed)
+        if (page := books[0].folder / PAGE).is_file():
+            what += [f"{_link('How this episode was made', _address(page))}: every step, try, rule and question to the model, and the fact behind each line.", ""]
         for item in failed:
             what += [f"**No {LANGUAGES[item['language']]} version.** What the checks said of its last try:", "", *(f"- {said(problem)}" for problem in item["problems"][:12]), ""]
         sets = [line for book in books for line in book.set()]

@@ -19,7 +19,7 @@ from typing import Iterator
 from pydantic import ValidationError
 
 from . import report
-from .record import Event, Notes, Rule, Span, wrong
+from .record import Event, Notes, Rule, Run, Span, wrong
 
 STAGES = {"find": (1, "Find the stories"), "pick": (2, "Read the pick"), "write": (2, "Write the script"), "voice": (3, "Record the voice"),
           "film": (4, "Film the video"), "short": (4, "Film the Short"), "book": (5, "Make the script book")}   # the workflow's numbers
@@ -75,6 +75,11 @@ def event(name: str, text: object) -> None:
         _open[-1].events.append(Event.model_construct(name=name, timestamp=now(), attributes={"text": str(text)}))
 
 
+def saving() -> bool:
+    """Whether this command leaves notes. Without them nothing extra is asked of the model."""
+    return _file is not None
+
+
 def record_rule(rule: Rule) -> None:
     """A rule that was asked in the open step, whatever it said."""
     if _open:
@@ -97,14 +102,14 @@ def stage(command: str, episode: Path | str | None = None) -> Iterator[Span]:
     """The first span of a command. With RUN_NOTES its spans are saved in a file of its own in that folder."""
     global _file
     number, name = STAGES[command]
-    folder, file = os.environ.get("RUN_NOTES", "").strip(), f"{number}-{command}{f'-{Path(episode).resolve().name}' if episode else ''}.json"
+    folder, about = os.environ.get("RUN_NOTES", "").strip(), {"episode": Path(episode).resolve().name} if episode else {}
     _spans.clear()
     _open.clear()
     _unfit.clear()
     report.LAST_OUTPUT.clear()
-    _file = Path(folder) / file if folder else None
+    _file = Path(folder) / f"{'-'.join([str(number), command, *about.values()])}.json" if folder else None
     try:
-        with span(name) as one:
+        with span(name, **about) as one:
             yield one
     finally:
         _file = None
@@ -141,7 +146,7 @@ def _shown(one: Span, asked: list[Span]) -> Span:
         return one
     call, first = one.call.model_copy(), None
     if _private(one):
-        call.prompt = ""
+        call.prompt, call.answer = "", None if isinstance(call.answer, str) else call.answer   # words instead of JSON may repeat the question
     elif first := next((other for other in asked if call.prompt.startswith(other.call.prompt)), None):
         call.continues, call.prompt = first.span_id, call.prompt[len(first.call.prompt):]
     elif call.prompt:
@@ -182,6 +187,36 @@ def _save() -> None:
     except (OSError, ValueError) as error:
         _file = None
         report.warning("The run's notes", f"not saved ({type(error).__name__}: {error}); the run goes on")
+    else:
+        _shorten(_file)
+
+
+def _shorten(file: Path) -> None:
+    """What was saved, in a few lines beside it, for a comment when no pull request opens. The job that writes the comment has no engine, so it is ready made."""
+    from . import page   # not above: it needs modules that need this one
+    try:
+        file.with_suffix(".md").write_text(page.short_version(Notes.model_validate_json(file.read_text(encoding="utf-8"))), encoding="utf-8")
+    except Exception as error:   # whatever it is, a page must not stop a run
+        if not _open:   # once, at the command's end
+            report.warning("The run's notes", f"no short version of {file.name} ({type(error).__name__}: {error}); the run goes on")
+
+
+def join(folder: Path, show: str, episode: str) -> Run:
+    """One trace from the notes that each machine of the run left. What can't be read is named in it, with a warning."""
+    whole, spans, missing = trace_id(), [], []
+    for file in sorted(Path(folder).glob("*.json")):
+        try:
+            notes = Notes.model_validate_json(file.read_text(encoding="utf-8"))
+            if notes.trace_id != whole:
+                raise ValueError("it is from another run")
+            spans += notes.spans
+        except (OSError, ValueError) as error:
+            missing.append(file.name)
+            report.warning("The run's notes", f"{file.name} is left out: {wrong(error) if isinstance(error, ValidationError) else error}")
+    if not spans:
+        raise ValueError(f"no notes of this run in {folder}")
+    first = Span(name="Episode", trace_id=whole, span_id=whole[:16], parent_id=None, status="OK", start_time=min(one.start_time for one in spans), end_time=max(one.end_time or one.start_time for one in spans))
+    return Run(version=1, trace_id=whole, show=show, episode=episode, run_url=os.environ.get("RUN_URL", ""), missing=missing, spans=[first, *sorted(spans, key=lambda one: one.start_time)])
 
 
 report.on_say = lambda text: event("say", text)

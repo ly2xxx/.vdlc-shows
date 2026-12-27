@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import os
 import re
+from pathlib import Path
 
 import pytest
 from test_scripts import valid
@@ -294,17 +295,17 @@ def spans(tmp_path, monkeypatch):
 
 
 def test_story_and_try_spans_are_nested(desk, spans):
-    desk(english(logline="Forty-three legs."), english(), chinese())
-    (stage,), (story,), (first, chinese_one), (second,), calls = (spans()[name] for name in ("Write the script", "Story 2", "Try 1", "Try 2", "Ask the model"))
+    desk(english(logline="Forty-three legs."), english(), {"lines": []}, chinese(), {"lines": []})
+    (stage,), (story,), (first, chinese_one), (second,), calls, named = (spans()[name] for name in ("Write the script", "Story 2", "Try 1", "Try 2", "Ask the model", "Name the facts"))
     assert story.parent_id == stage.span_id and story.attributes == {"title": "A pitch with 99 in it"} and {one.parent_id for one in (first, second, chinese_one)} == {story.span_id}
     assert [(one.status, one.description, one.attributes) for one in (first, second, chinese_one)] == [("ERROR", "1 problem(s)", {"language": "en"}), ("OK", "", {"language": "en"}), ("OK", "", {"language": "zh"})]
-    assert [one.parent_id for one in calls] == [first.span_id, second.span_id, chinese_one.span_id] and stage.status == "OK"
+    assert [one.parent_id for one in calls] == [first.span_id, second.span_id, named[0].span_id, chinese_one.span_id, named[1].span_id] and stage.status == "OK"
     assert "number 43 is not in the facts" in first.events[0].attributes["text"]
 
 
 def test_a_refused_try_keeps_its_answer(desk, spans):
     desk(english(logline="Forty-three legs."), english(), languages=["en"])
-    first, second = (one.call for one in spans()["Ask the model"])
+    first, second, _ = (one.call for one in spans()["Ask the model"])
     assert first.answer == english(logline="Forty-three legs.") and second.answer == english()
     assert "Language: en" in first.prompt and second.continues == spans()["Ask the model"][0].span_id and "number 43 is not in the facts" in second.prompt and "Language: en" not in second.prompt
 
@@ -339,5 +340,36 @@ def test_failed_story_before_a_passing_one_keeps_both(desk, folder, tmp_path, sp
     (one,), (two,), calls = found["Story 1"], found["Story 2"], [span.call for span in found["Ask the model"]]
     assert code == 0 and (one.status, one.private, two.status, two.private) == ("ERROR", write.UNUSED, "OK", "")
     assert [span.parent_id for name in ("Try 1", "Try 2", "Try 3") for span in found[name]] == [one.span_id, two.span_id, one.span_id, one.span_id]
-    assert [bool(call.prompt) for call in calls] == [False, False, False, True] and "Only in item 2." in calls[3].prompt and "Only in item 1." not in text
+    assert [bool(call.prompt) for call in calls] == [False, False, False, True, True] and "Only in item 2." in calls[3].prompt and "Only in item 1." not in text
     assert all(call.prompt_letters > 100 for call in calls) and [call.answer for call in calls[:3]] == [{}] * 3
+
+
+def test_evidence_and_rules_are_saved_on_the_try_span(desk, spans):
+    named = {"lines": [{"part": 1, "line": 1, "facts": [1]}, {"part": 1, "line": 2, "facts": []}]}
+    code, prompts, made = desk({}, english(), named, chinese(), OSError("no answer"))
+    first, second = spans()["Name the facts"]
+    assert code == 0 and len(made["books"]) == 2 and [prompt.startswith("Name the facts") for prompt in prompts] == [False, False, True, False, True]
+    assert [(one.part, one.line, one.facts) for one in first.evidence] == [(1, 1, [1]), (1, 2, [])] and first.attributes == {"language": "en"}
+    assert [rule.name for rule in first.rules] == ["named facts exist", "every line about the news has a fact"] and first.parent_id == spans()["Story 2"][0].span_id
+    assert second.evidence == [] and (second.status, second.description, second.attributes) == ("ERROR", "OSError", {"language": "zh"})
+
+
+def test_evidence_failure_warns_once_and_script_is_saved(desk, spans, capsys):
+    code, _, made = desk({}, english(), OSError("no answer"), chinese(), {"lines": []})
+    assert code == 0 and len(made["books"]) == 2 and capsys.readouterr().out.count("no facts are named behind the lines (OSError)") == 1
+
+
+def test_evidence_does_not_change_the_saved_script(desk, spans, monkeypatch):
+    def read(made):
+        return [(Path(book["folder"]) / "script.json").read_text(encoding="utf-8").replace(made["episode"], "") for book in made["books"]]   # a second folder has a -2
+    wrong = {"lines": [{"part": 1, "line": 1, "facts": [999]}, {"part": 1, "line": 2, "facts": []}]}
+    asked = read(desk(english(), wrong, chinese(), wrong)[2])
+    assert len(asked) == 2 and not spans()["Name the facts"][0].rules[0].passed
+    monkeypatch.delenv("RUN_NOTES")
+    assert read(desk(english(), chinese())[2]) == asked
+
+
+def test_without_run_notes_evidence_is_not_called(desk, monkeypatch):
+    monkeypatch.setattr("vdlc_shows.sourced.evidence", None)
+    code, prompts, _ = desk(english(), chinese())
+    assert code == 0 and len(prompts) == 2

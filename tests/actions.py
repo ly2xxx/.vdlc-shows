@@ -99,6 +99,8 @@ class Expression:
         return here
 
     def _call(self, name: str, values: list) -> object:
+        if name == "always":
+            return True
         if name in ("cancelled", "failure", "success"):
             return self.contexts["status"] == name
         if name == "contains":
@@ -223,6 +225,8 @@ class Run:
         if action == "actions/upload-artifact":
             found = sorted(studio.glob(given["path"]))
             if not found:
+                if given.get("if-no-files-found") == "ignore":
+                    return {}
                 assert given.get("if-no-files-found") == "error"
                 raise subprocess.CalledProcessError(1, name)
             target = self.artifacts / given["name"]

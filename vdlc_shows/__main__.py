@@ -8,6 +8,7 @@
     python -m vdlc_shows film --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # the video, once the voice is there
     python -m vdlc_shows short --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story   # its best parts as an upright video, for a show with `short`
     python -m vdlc_shows book --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story    # script.md, the PDF and cover.jpg
+    python -m vdlc_shows trace --show shows/my-show --made made.json --notes run-notes   # run.json and how-it-was-made.md, from the notes of every machine
     python -m vdlc_shows report --show shows/my-show --made made.json --out-dir out   # what was made, for the pull request, the issue and the run's page
     python -m vdlc_shows mail --show shows/my-show --subject "..." --body-file report.md --attach book.pdf
     python -m vdlc_shows youtube --show shows/my-show --episode shows/my-show/episodes/2026-12-22-a-story --video a-story.mp4   # post it, private
@@ -127,6 +128,16 @@ def _report(args: argparse.Namespace) -> int:
     return 0
 
 
+def _trace(args: argparse.Namespace) -> int:
+    from . import episode, page
+    made = json.loads(args.made.read_text(encoding="utf-8"))
+    run, folder = trace.join(args.notes, settings.load(args.show).name, made["episode"]), Path(made["books"][0]["folder"])
+    (folder / "run.json").write_text(run.model_dump_json(indent=2, exclude_unset=True) + "\n", encoding="utf-8")
+    (folder / episode.PAGE).write_text(page.page(run, made["books"]), encoding="utf-8")
+    print(f"{folder / 'run.json'} and {folder / episode.PAGE}: {len(run.spans)} steps")
+    return 0
+
+
 def _mail(args: argparse.Namespace) -> int:
     from . import mail
     mail.send(settings.load(args.show), args.subject, args.body_file, args.attach)
@@ -187,6 +198,9 @@ def main(argv: list[str] | None = None) -> int:
                             ("short", _short, "film the best parts of an episode as a Short, once its voice is recorded"),
                             ("book", _book, "make an episode's script book")):
         command(name, run, text).add_argument("--episode", type=Path, required=True, help="the episode's folder, with its script.json")
+    joined = command("trace", _trace, "make one trace of the run's notes, and the page that shows it")
+    joined.add_argument("--made", type=Path, required=True, help="what write --made wrote")
+    joined.add_argument("--notes", type=Path, required=True, help="the folder with every job's notes")
     report = command("report", _report, "say what was made, for a person to read")
     report.add_argument("--made", type=Path, required=True, help="what write --made wrote")
     report.add_argument("--out-dir", type=Path, required=True)

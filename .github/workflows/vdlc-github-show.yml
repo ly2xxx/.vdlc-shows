@@ -59,6 +59,7 @@ env:
   SHOW: ${{ inputs.show }}
   REPO: ${{ github.repository }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  RUN_NOTES: hand-notes/run-notes   # where each command leaves its part of the run's trace
 
 jobs:
   find:
@@ -156,6 +157,16 @@ jobs:
           if [ "$HAS_MAIL" != true ]; then printf '\nSkipped: the email, because the MAIL_* secrets are not set.\n' >> "$GITHUB_STEP_SUMMARY"; exit 0; fi
           { printf 'The topics issue, to follow the episode or pick another story: https://github.com/%s/issues/%s\n\n' "$REPO" "$NUMBER"; cat out/topics.md; } > out/mail.md
           python -m vdlc_shows mail --show "$SHOW" --subject "$SHOW_NAME topics $(date -u '+%a %d %b')" --body-file out/mail.md
+      - name: Hand the notes on   # also after a failure: that is when they are read
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-trace-find
+          path: hand-notes
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
       - name: Say why it failed
         if: failure()
         uses: ./.vdlc-engine/.github/actions/say-why
@@ -249,6 +260,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Hand the notes on   # also after a failure: that is when they are read
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-trace-write
+          path: hand-notes
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
       - name: Say why it failed
         if: failure()
         uses: ./.vdlc-engine/.github/actions/say-why
@@ -311,6 +332,16 @@ jobs:
           name: work-voice-${{ matrix.book.language }}
           path: hand
           if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - name: Hand the notes on   # also after a failure: that is when they are read
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-trace-voice-${{ matrix.book.language }}
+          path: hand-notes
+          if-no-files-found: ignore
           retention-days: 1
           overwrite: true
       - name: Say why it failed
@@ -425,6 +456,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Hand the notes on   # also after a failure: that is when they are read
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-trace-film-${{ matrix.book.language }}
+          path: hand-notes
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
       - name: Say why it failed
         if: failure()
         uses: ./.vdlc-engine/.github/actions/say-why
@@ -498,6 +539,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
           overwrite: true
+      - name: Hand the notes on   # also after a failure: that is when they are read
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: work-trace-book-${{ matrix.book.language }}
+          path: hand-notes
+          if-no-files-found: ignore
+          retention-days: 1
+          overwrite: true
       - name: Say why it failed
         if: failure()
         uses: ./.vdlc-engine/.github/actions/say-why
@@ -542,6 +593,10 @@ jobs:
         with:
           pattern: work-*
           merge-multiple: true
+      - name: Write how it was made
+        run: |
+          python -m vdlc_shows trace --show "$SHOW" --made out/made.json --notes run-notes \
+            || echo "::warning title=$SHOW_NAME::no page of how it was made; everything else goes on"
       - name: Open the pull request
         id: pr
         env:
@@ -619,6 +674,13 @@ jobs:
           pattern: work-problem-*
           merge-multiple: true
           path: problem
+      - name: Get the notes
+        continue-on-error: true   # the reason below is what matters
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: work-trace-*
+          merge-multiple: true
+          path: notes
       - name: Report on the issue
         env:
           GH_TOKEN: ${{ github.token }}
@@ -639,6 +701,13 @@ jobs:
             done
             if [ "$PUBLISHED" = true ]; then printf 'Everything else was made and is in the pull request. '; fi
             printf '[The run](%s) shows every stage. Reply `/pick <number>` to try again, with another story or a note.\n' "$RUN_URL"
+            shopt -s nullglob
+            notes=(notes/run-notes/*.md)
+            if [ "$PUBLISHED" != true ] && [ ${#notes[@]} -gt 0 ]; then   # no pull request, so no page of how it was made
+              printf '\n<details><summary>What each step did</summary>\n\n'
+              awk '{ size += length($0) + 1; if (size > 45000) { print "- … and more: see the logs"; exit } print }' "${notes[@]}"   # a comment holds 65,536 letters
+              printf '\n</details>\n'
+            fi
           } > failure.md
           cat failure.md >> "$GITHUB_STEP_SUMMARY"
           case "$ISSUE" in ''|*[!0-9]*) exit 0;; esac   # no issue yet: the run's page has it

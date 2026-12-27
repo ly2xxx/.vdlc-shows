@@ -47,8 +47,15 @@ class Rule(Strict):
     problems: list[str]
 
 
+class Evidence(Strict):
+    """Where a line of the set comes from: the numbers of the facts that say it, none when no fact does."""
+    part: int
+    line: int
+    facts: list[int]
+
+
 class Span(Strict):
-    """One step. The names are OpenTelemetry's; `private`, `call` and `rules` are ours."""
+    """One step. The names are OpenTelemetry's; `private`, `call`, `rules` and `evidence` are ours."""
     name: str
     trace_id: str = Field(pattern="^[0-9a-f]{32}$")
     span_id: str = Field(pattern="^[0-9a-f]{16}$")
@@ -62,6 +69,7 @@ class Span(Strict):
     events: list[Event] = Field(default_factory=list)
     call: Call | None = None
     rules: list[Rule] = Field(default_factory=list)
+    evidence: list[Evidence] = Field(default_factory=list)
 
 
 class Notes(Strict):
@@ -71,7 +79,18 @@ class Notes(Strict):
     spans: list[Span]
 
 
+class Run(Strict):
+    """An episode's whole trace, from the notes of every machine that worked on it: the file run.json beside its script."""
+    version: Literal[1] = 1
+    trace_id: str = Field(pattern="^[0-9a-f]{32}$")
+    show: str
+    episode: str
+    run_url: str
+    missing: list[str]   # the notes that could not be read
+    spans: list[Span]    # the first is the episode itself, then the steps in the order they began
+
+
 def wrong(error: ValueError) -> str:
-    """The first thing that a ValidationError found, in a line: the field, and what it should be."""
+    """The first thing that a ValidationError found, in a line: the field, if it got as far as one, and what it should be."""
     first = error.errors()[0]
-    return f"{'.'.join(map(str, first['loc']))}: {first['msg']}"
+    return ": ".join(filter(None, (".".join(map(str, first["loc"])), first["msg"])))
