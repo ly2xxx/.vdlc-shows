@@ -8,14 +8,16 @@ import sys
 import time
 from pathlib import Path
 
-from . import llm, scripts, short, timing, topics
+from . import llm, scripts, short, timing, topics, trace
 from .episode import said
+from .record import Rule
 from .report import output, say, warning
 from .settings import LANGUAGES, Show
 
 TRIES = 3
 STORIES = 3   # how far down the day's list to go for a story that works
 WAIT = 20   # seconds before asking again when the model's service fails, longer each time
+UNUSED = "the question holds the text of articles, and their story has not become an episode"   # why it is not shown in the run's notes
 RULE = "Every number, name and claim in the script comes from the sections below."
 
 
@@ -57,24 +59,27 @@ def ask(show: Show, facts: dict, language: str, source: dict | None = None, adap
     cards, prompt = show.module("checks").CARDS, show.module("prompts").script(facts, language, source)
     problems, script = [], {}
     for tries in range(1, TRIES + 1):
-        try:
-            answer = llm.chat_json(again(prompt, problems, script) if script else prompt, show.text_model)
-        except Exception as error:   # the service, not the set: ask the same again
-            print(f"try {tries}: the model did not answer ({type(error).__name__}: {error})", file=sys.stderr)
-            if isinstance(error, llm.LlmError) and not llm.available():   # no key: asking again won't help
-                return None, {"problems": [str(error)], "tries": tries}
-            problems = problems or ["the model did not answer"]
-            if tries < TRIES:
-                time.sleep(WAIT * tries)
-            continue
-        script = {"lang": language} | ({"adapted_from": adapted_from} if source else {}) | scripts.tidy(answer, cards)
-        problems, names = scripts.check(show, script, facts, language)
-        say(f"- Try {tries}: " + (f"{len(problems)} problem(s)" if problems else "passed") + "".join(f"\n  - {said(problem)}" for problem in problems))
-        if not problems:
-            wanted = script.pop("hashtags", None)
-            if language == "en" and (tags := scripts.hashtags(show, wanted, facts)):   # only English episodes are posted
-                script["hashtags"] = tags
-            return script, {"problems": [], "names": names, "seconds": round(timing.length(script), 1), "tries": tries}
+        with trace.span(f"Try {tries}", language=language):
+            try:
+                answer = llm.chat_json(again(prompt, problems, script) if script else prompt, show.text_model)
+            except Exception as error:   # the service, not the set: ask the same again
+                print(f"try {tries}: the model did not answer ({type(error).__name__}: {error})", file=sys.stderr)
+                trace.failed(f"the model did not answer ({type(error).__name__})")
+                if isinstance(error, llm.LlmError) and not llm.available():   # no key: asking again won't help
+                    return None, {"problems": [str(error)], "tries": tries}
+                problems = problems or ["the model did not answer"]
+                if tries < TRIES:
+                    time.sleep(WAIT * tries)
+                continue
+            script = {"lang": language} | ({"adapted_from": adapted_from} if source else {}) | scripts.tidy(answer, cards)
+            problems, names = scripts.check(show, script, facts, language)
+            say(f"- Try {tries}: " + (f"{len(problems)} problem(s)" if problems else "passed") + "".join(f"\n  - {said(problem)}" for problem in problems))
+            if not problems:
+                wanted = script.pop("hashtags", None)
+                if language == "en" and (tags := scripts.hashtags(show, wanted, facts)):   # only English episodes are posted
+                    script["hashtags"] = tags
+                return script, {"problems": [], "names": names, "seconds": round(timing.length(script), 1), "tries": tries}
+            trace.failed(f"{len(problems)} problem(s)")
     return None, {"problems": problems, "tries": TRIES}
 
 
@@ -100,7 +105,9 @@ def run(show: Show, pick: Path, root: Path, made: Path, issue: Path | None = Non
         turns += [topics.pick(show, body, number, tuple(first["languages"]), str(first.get("note") or "")) for number in range((first.get("number") or 1) + 1, last + 1)]
     for turn, picked in enumerate(turns, 1):
         try:
-            code = _story(show, picked, root, made)
+            with trace.span(f"Story {picked.get('number') or 1}", private=UNUSED, title=topics.title(picked["topic"])) as turn_of:
+                code = _story(show, picked, root, made)
+                turn_of.private = UNUSED if code else ""   # an episode's folder has its facts, so its questions may be read too
         except (OSError, ValueError) as error:
             if turn == len(turns):
                 raise
@@ -118,8 +125,10 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
     languages = [code for code in show.languages if code in picked["languages"]] or list(show.languages)
     facts = collect(show, picked["topic"], str(picked.get("note") or ""))
     name, books, failed, source = free_name(root, picked["episode"]), [], [], None
-    if words(facts) < show.min_words:
-        problem = f"not enough facts: {words(facts)} words, {show.min_words} needed"
+    have = words(facts)
+    problem = "" if have >= show.min_words else f"not enough facts: {have} words, {show.min_words} needed"
+    trace.record_rule(Rule(name="Enough facts", needed=f"{show.min_words} words", found=f"{have} words", passed=not problem, problems=[problem] if problem else []))
+    if problem:
         print(f"error: {problem}", file=sys.stderr)
         say(f"- {problem}")
         failed, languages = [{"language": language, "problems": [problem]} for language in languages], []
@@ -153,4 +162,5 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
     output("folders", "\n".join(book["folder"] for book in books))
     if not books:
         output("problem", "\n".join(f"Story {picked.get('number') or 1}, {LANGUAGES[item['language']]}: {problem}" for item in failed for problem in item["problems"][:12]))
+        trace.failed(problem or "no script passed its checks")
     return 0 if books else 1

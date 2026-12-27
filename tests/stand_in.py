@@ -68,7 +68,7 @@ if f"slow-{COMMAND}" in FAILS:
     sys.exit(143)
 if COMMAND in ("find", "write"):   # each loads only what it needs: some of it is slow
     from vdlc_shows import llm
-    llm.chat_json = chat
+    llm._send = lambda prompt, model, timeout: {"message": {"content": json.dumps(chat(prompt, model))}, "prompt_eval_count": len(prompt) // 4, "eval_count": 200}
     if "news" in FAILS:
         from vdlc_shows import topics
         topics.suggest = lambda show, items, done: []
