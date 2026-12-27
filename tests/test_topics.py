@@ -84,6 +84,14 @@ def test_model_call_is_under_a_private_choose_the_stories_span(show, noted, tmp_
     assert "ONLY IN THE ARTICLE" not in (tmp_path / "notes/1-find.json").read_text(encoding="utf-8")
 
 
+def test_enough_facts_rule_is_recorded_for_each_story_the_model_chose(folder, noted):
+    toml = folder / "show.toml"
+    toml.write_text("min_words = 90\n" + toml.read_text(encoding="utf-8"), encoding="utf-8")
+    show = settings.load(folder)
+    choose, _ = noted({"stories": [story(1), story(2), story(9)]}, lambda: topics.suggest(show, [item(1, words=20), item(2)], []))
+    assert [(rule.name, rule.needed, rule.found, rule.passed) for rule in choose.rules] == [("Enough facts", "90 words", "Story 1: 22 words", False), ("Enough facts", "90 words", "Story 2: 102 words", True)]
+
+
 def test_suggest_keeps_at_most_six_items(show, model):
     model(story(*range(1, 9)))
     assert topics.suggest(show, [item(n) for n in range(1, 9)], [])[0]["items"] == [1, 2, 3, 4, 5, 6]
@@ -285,6 +293,14 @@ def test_model_call_is_under_a_private_find_repeats_span(show, noted):
     stories = [topics.story([n], items, f"Story {n}", {}) for n in (1, 2)]
     find, call = noted({"same": [{"n": 1, "episode": 1}]}, lambda: topics.repeats_last(show, stories, items, [], [TOLD]))
     assert (find.name, find.private, call.parent_id, call.call.prompt, call.call.answer) == ("Find repeats", topics.ARTICLES, find.span_id, "", {"same": [{"n": 1, "episode": 1}]})
+
+
+def test_new_news_rule_is_recorded_for_a_repeat(show, noted):
+    items = [item(n) for n in (1, 2)]
+    stories = [topics.story([n], items, f"Story {n}", {}) for n in (1, 2)]
+    find, _ = noted({"same": [{"n": 1, "episode": 1}, {"n": 7, "episode": 1}]}, lambda: topics.repeats_last(show, stories, items, [], [TOLD]))
+    (rule,) = find.rules
+    assert (rule.name, rule.passed) == ("new news", False) and "Story 1" in rule.found and TOLD["title"] in rule.found
 
 
 def test_repeats_last_ignores_invalid_model_entries(ask):

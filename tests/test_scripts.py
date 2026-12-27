@@ -4,7 +4,8 @@ from __future__ import annotations
 import copy
 
 import pytest
-from vdlc_shows import scripts, settings, timing
+from vdlc_shows import scripts, settings, timing, trace
+from vdlc_shows.record import Notes
 
 FACTS = {"fetched": "2026-12-22T13:47Z", "rule": "447", "story": {"title": "A pitch with 99 in it"}, "sources": [{"title": "847"}],
          "sections": [{"title": "Test Wire: The chair costs $80 (2026-12-21)", "lines": ["Strava now costs $80 a year. Kettle Club won."]}]}
@@ -217,3 +218,37 @@ def test_an_accent_is_no_difference_and_the_shows_own_hashtags_come_last(show):
     assert scripts.hashtags(show, ["Vinicius", "Vinícius", "Arsenal", "Junior"], facts) == ["Vinicius", "Arsenal"]
     assert scripts.hashtags(replace(show, hashtags=("Comedy", "arsenal")), ["Arsenal"], facts) == ["Arsenal", "Comedy"]
     assert scripts.hashtags(replace(show, hashtags=("Comedy",)), None, {}) == ["Comedy"]
+
+
+def test_rules_are_named_and_in_order(show):
+    found = scripts.rules(show, valid(), FACTS, "en")
+    assert [rule.name for rule in found] == ["facts", "shape", "length", "language", "numbers", "the show's own"] and all(rule.passed and rule.problems == [] for rule in found)
+    assert [(rule.needed, rule.found) for rule in found if rule.name in ("facts", "length", "numbers")] == [
+        ("something to check the set against", "2 texts"), ("120 to 185 seconds", f"{timing.length(valid()):.0f} seconds"), ("no number that is not in the facts", "none")]
+    assert found[1].found == "6 segments" and found[3].needed == "English" and found[3].found.startswith("0 of ")
+
+
+@pytest.mark.parametrize("change, name, found, said", [
+    (line(text="It cost 43 and 44, yes 43."), "numbers", "43, 44", "segment 1 line 1 text: number 43 is not in the facts"), (line(text="请把腿"), "language", "1 of 46 texts have Chinese characters", "segment 1 line 1 text must be in English"),
+    (put("segments", 0, "hook", value=5), "shape", "6 segments", "segment 1 hook must be text"), (put("segments", 0, "lines", value=[]), "length", None, None)])
+def test_a_rule_says_what_it_found_and_what_is_wrong(show, change, name, found, said):
+    script = valid()
+    change(script)
+    rules = {rule.name: rule for rule in scripts.rules(show, script, FACTS, "en")}
+    if said:
+        assert rules[name].found == found and not rules[name].passed and said in rules[name].problems
+    if not rules["shape"].passed:
+        assert (rules["the show's own"].passed, rules["the show's own"].problems, rules["the show's own"].found) == (False, [], "not asked, because the shape is not right")
+
+
+@pytest.mark.parametrize("change", [None, line(text="It cost 43."), put("segments", 0, "hook", value=5), put("segments", value=None)])
+def test_check_returns_the_same_answers_and_records_rules(show, tmp_path, monkeypatch, change):
+    script = valid()
+    if change:
+        change(script)
+    alone = scripts.check(show, script, FACTS, "en")
+    monkeypatch.setenv("RUN_NOTES", str(tmp_path))
+    with trace.stage("write"), trace.span("Try 1"):
+        assert scripts.check(show, script, FACTS, "en") == alone
+    rules = Notes.model_validate_json((tmp_path / "2-write.json").read_text(encoding="utf-8")).spans[1].rules
+    assert len(rules) == 6 and [problem for rule in rules for problem in rule.problems] == alone[0] and bool(alone[0]) == bool(change)

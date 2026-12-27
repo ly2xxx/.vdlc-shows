@@ -6,9 +6,11 @@ gets the clips of a fixed rule: the loudest laughs with the shortest way to them
 """
 from __future__ import annotations
 
+import json
 import time
 
 from . import llm, timing, trace
+from .record import Rule
 from .settings import Show
 
 EDGES = (0.35, 0.0, 3.0)   # he talks at once, doesn't walk off, and stays for the question
@@ -103,6 +105,7 @@ def _choose(show: Show, script: dict) -> tuple[list[dict], str, dict[int, str]]:
             whole = {"part": clip.get("part"), "from": 1, "to": clip.get("to")} if isinstance(clip, dict) else clip   # with the set-up, whatever it says
             if wrong := problem(show, script, whole):
                 bad = bad or wrong
+                trace.record_rule(Rule(name="fits the Short", needed=f"lines of one part that end on a laugh, in {show.short - EDGES[0] - EDGES[2]:.0f} seconds at most", found=json.dumps(whole, ensure_ascii=False), passed=False, problems=[wrong]))
             elif whole["part"] not in clear | unclear:
                 alone = str(clip.get("needs") or "nothing").strip(" .").casefold() in ("nothing", "none", "no")
                 (clear if alone else unclear)[whole["part"]] = whole

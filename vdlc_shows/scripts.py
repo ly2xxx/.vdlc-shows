@@ -1,11 +1,18 @@
-"""A set's script: its shape, and the checks it must pass before anything is recorded. The cards and the last rules are the show's."""
+"""A set's script: its shape, and the rules it must pass before anything is recorded. The cards and the last rule are the show's.
+
+The book's idea: OPA (chapter 7), rules apart from the work they judge. The real tool keeps them in files of their own language, Rego; a program
+sends it the facts of a case and gets a decision that can be kept and explained. Here the rules stay in Python, and `rules` gives the decision:
+for each rule its name, what it needed, what it found, and whether that passed. `check` reads the same answers as a list of problems.
+Left out: the language, the server that decides, and changing a rule without changing the code.
+"""
 from __future__ import annotations
 
 import re
 import unicodedata
 
-from . import numbers, timing   # as modules: Python has a "numbers" of its own
-from .settings import HASHTAG, Show
+from . import numbers, timing, trace   # as modules: Python has a "numbers" of its own
+from .record import Rule
+from .settings import HASHTAG, LANGUAGES, Show
 
 MOODS = ("happy", "excited", "shock", "deadpan")
 SEGMENTS, LINES, END_LINES, ADAPTED = (6, 9), (1, 4), (1, 3), (5, 16)
@@ -154,13 +161,17 @@ def _shape(script: dict, cards: dict, hook: int) -> list[str]:
     return problems + [problem for i, segment in enumerate(segments if isinstance(segments, list) else [], 1) for problem in _segment(segment, cards, hook, f"segment {i}")]
 
 
-def _length(script: dict, limits: tuple[int, int], chinese: bool) -> list[str]:
+def _seconds(script: dict) -> float | None:
+    """How long the set runs. None when its lines can't be timed: the shape says why."""
     try:
-        seconds = timing.length(script)
-    except (AttributeError, TypeError, ValueError):   # its lines can't be timed: the shape says why
-        return []
+        return timing.length(script)
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
+def _length(seconds: float | None, limits: tuple[int, int], chinese: bool) -> list[str]:
     low, high = limits
-    if low <= seconds <= high:
+    if seconds is None or low <= seconds <= high:
         return []
     away = abs((low + high) / 2 - seconds) * (timing.CHARS_PER_SECOND if chinese else timing.WORDS_PER_SECOND)
     return [f"the set runs about {seconds:.0f} seconds; it must run {low} to {high}: "
@@ -192,29 +203,54 @@ def _language(script: dict, seen: list[tuple[str, str]], said: str, chinese: boo
     return problems
 
 
+def _rule(name: str, needed: str, found: str, problems: list[str]) -> Rule:
+    return Rule.model_construct(name=name, needed=needed, found=found, passed=not problems, problems=problems)   # checked when it is saved
+
+
+def _news(show: Show, facts: object) -> str:
+    """What the news said, as one text to look names up in."""
+    return " ".join(proof(show, facts)).lower().replace("’", "'")
+
+
+def rules(show: Show, script: dict, facts: object, language: str) -> list[Rule]:
+    """Every rule of a set, in this order, each with what it needed, what it found and its problems in the words the model gets."""
+    checks, chinese, (low, high) = show.module("checks"), language == "zh", show.seconds
+    known_texts, seen, seconds = proof(show, facts), texts(script), _seconds(script)
+    known = {number for text in known_texts for number in numbers.numbers(text)}
+    shape = _shape(script, checks.CARDS, checks.HOOK)
+    invented = [(where, number) for where, text in seen for number in numbers.invented(text, known)]
+    invented += [(f"segment {i} card", number) for i, segment in _dicts(script.get("segments")) for number in sorted(_whole_numbers(segment.get("card")) - known - numbers.FREE)]
+    own = [] if shape else list(checks.problems(script, facts, language))   # the show's own rules may count on the shape
+    last = _rule("the show's own", "what only this show asks of a set", f"{len(own)} problem(s)", own)
+    if shape:
+        last.found, last.passed = "not asked, because the shape is not right", False
+    return [
+        _rule("facts", "something to check the set against", f"{len(known_texts)} texts", [] if known_texts else ["there are no facts to check the script against"]),
+        _rule("shape", f"a title, a logline, an end card and {SEGMENTS[0]} to {SEGMENTS[1]} segments, each with a hook, a card and lines", f"{len(_dicts(script.get('segments')))} segments", shape),
+        _rule("length", f"{low} to {high} seconds", "lines that can't be timed" if seconds is None else f"{seconds:.0f} seconds", _length(seconds, show.seconds, chinese)),
+        _rule("language", LANGUAGES.get(language, str(language)), f"{sum(bool(timing.CJK.search(text)) for _, text in seen)} of {len(seen)} texts have Chinese characters", _language(script, seen, _news(show, facts), chinese)),
+        _rule("numbers", "no number that is not in the facts", ", ".join(dict.fromkeys(str(number) for _, number in invented)) or "none", [f"{where}: number {number} is not in the facts" for where, number in invented]),
+        last]
+
+
 def check(show: Show, script: object, facts: object, language: str) -> tuple[list[str], list[str]]:
     """(problems the model must fix, names for a person to read)."""
     if not isinstance(script, dict):
         return ["script must be an object"], []
-    rules, chinese = show.module("checks"), language == "zh"
-    known_texts = proof(show, facts)
-    said, seen = " ".join(known_texts).lower().replace("’", "'"), texts(script)
-    known = {number for text in known_texts for number in numbers.numbers(text)}
+    asked = rules(show, script, facts, language)
+    trace.record_rules(asked)
+    return [problem for rule in asked for problem in rule.problems], _names(show, script, _news(show, facts), language)
 
-    shape = _shape(script, rules.CARDS, rules.HOOK)
-    problems = ([] if known_texts else ["there are no facts to check the script against"]) + shape + _length(script, show.seconds, chinese) + _language(script, seen, said, chinese)
-    problems += [f"{where}: number {number} is not in the facts" for where, text in seen for number in numbers.invented(text, known)]
-    problems += [f"segment {i} card: number {number} is not in the facts" for i, segment in _dicts(script.get("segments"))
-                 for number in sorted(_whole_numbers(segment.get("card")) - known - numbers.FREE)]
-    if not shape:   # the show's own rules may count on the shape
-        problems += rules.problems(script, facts, language)
 
-    if chinese:   # no capitals to go by
-        return problems, [f"{name.get('zh')} = {name.get('en')}" for _, name in _dicts(script.get("names"))]
+def _names(show: Show, script: dict, said: str, language: str) -> list[str]:
+    """The names in a set that a person should read, because nothing says they are right."""
+    if language == "zh":   # no capitals to go by
+        return [f"{name.get('zh')} = {name.get('en')}" for _, name in _dicts(script.get("names"))]
+    seen = texts(script)
     found = [re.sub(r"'s$|'$", "", word.replace("’", "'")) for _, text in seen if not text.isupper() for word in NAME.findall(text)]   # in a shout every word has capitals
     plain = COMMON | set(f"{show.name} {show.host}".split()) | {word.capitalize() for _, text in seen for word in re.findall(r"\b[a-z]+\b", text)} \
         | {word.capitalize() for word in numbers.WORDS}
-    return problems, [word for word in dict.fromkeys(found) if word not in plain and word.split("-")[0].lower() not in numbers.WORDS and not re.search(rf"\b{re.escape(word.lower())}\b", said)]
+    return [word for word in dict.fromkeys(found) if word not in plain and word.split("-")[0].lower() not in numbers.WORDS and not re.search(rf"\b{re.escape(word.lower())}\b", said)]
 
 
 def _only(value: object, keys: tuple[str, ...], optional: tuple[str, ...] = ()) -> object:

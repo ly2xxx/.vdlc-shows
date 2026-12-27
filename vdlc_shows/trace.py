@@ -19,7 +19,7 @@ from typing import Iterator
 from pydantic import ValidationError
 
 from . import report
-from .record import Event, Notes, Span, wrong
+from .record import Event, Notes, Rule, Span, wrong
 
 STAGES = {"find": (1, "Find the stories"), "pick": (2, "Read the pick"), "write": (2, "Write the script"), "voice": (3, "Record the voice"),
           "film": (4, "Film the video"), "short": (4, "Film the Short"), "book": (5, "Make the script book")}   # the workflow's numbers
@@ -73,6 +73,17 @@ def event(name: str, text: object) -> None:
     """Something that happened at one moment of the open step."""
     if _open:
         _open[-1].events.append(Event.model_construct(name=name, timestamp=now(), attributes={"text": str(text)}))
+
+
+def record_rule(rule: Rule) -> None:
+    """A rule that was asked in the open step, whatever it said."""
+    if _open:
+        _open[-1].rules.append(rule)
+
+
+def record_rules(rules: list[Rule]) -> None:
+    for rule in rules:
+        record_rule(rule)
 
 
 def failed(why: object) -> None:

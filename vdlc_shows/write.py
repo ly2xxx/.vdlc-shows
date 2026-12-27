@@ -10,6 +10,7 @@ from pathlib import Path
 
 from . import llm, scripts, short, timing, topics, trace
 from .episode import said
+from .record import Rule
 from .report import output, say, warning
 from .settings import LANGUAGES, Show
 
@@ -124,8 +125,10 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
     languages = [code for code in show.languages if code in picked["languages"]] or list(show.languages)
     facts = collect(show, picked["topic"], str(picked.get("note") or ""))
     name, books, failed, source = free_name(root, picked["episode"]), [], [], None
-    if words(facts) < show.min_words:
-        problem = f"not enough facts: {words(facts)} words, {show.min_words} needed"
+    have = words(facts)
+    problem = "" if have >= show.min_words else f"not enough facts: {have} words, {show.min_words} needed"
+    trace.record_rule(Rule(name="Enough facts", needed=f"{show.min_words} words", found=f"{have} words", passed=not problem, problems=[problem] if problem else []))
+    if problem:
         print(f"error: {problem}", file=sys.stderr)
         say(f"- {problem}")
         failed, languages = [{"language": language, "problems": [problem]} for language in languages], []
@@ -159,5 +162,5 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
     output("folders", "\n".join(book["folder"] for book in books))
     if not books:
         output("problem", "\n".join(f"Story {picked.get('number') or 1}, {LANGUAGES[item['language']]}: {problem}" for item in failed for problem in item["problems"][:12]))
-        trace.failed(failed[0]["problems"][0] if words(facts) < show.min_words else "no script passed its checks")
+        trace.failed(problem or "no script passed its checks")
     return 0 if books else 1
