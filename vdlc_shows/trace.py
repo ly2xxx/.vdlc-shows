@@ -75,6 +75,11 @@ def event(name: str, text: object) -> None:
         _open[-1].events.append(Event.model_construct(name=name, timestamp=now(), attributes={"text": str(text)}))
 
 
+def saving() -> bool:
+    """Whether this command leaves notes. Without them nothing extra is asked of the model."""
+    return _file is not None
+
+
 def record_rule(rule: Rule) -> None:
     """A rule that was asked in the open step, whatever it said."""
     if _open:

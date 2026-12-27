@@ -14,7 +14,8 @@ AT = "2026-12-27T04:13:22.830156Z"
 CALL = {"model": "a-model", "prompt": "Write.", "prompt_letters": 6, "prompt_sha256": "f" * 64, "continues": None, "answer": {"title": "Kettle"}, "input_tokens": 12, "output_tokens": None, "requests": 1}
 RULE = {"name": "length", "needed": "120 to 185 seconds", "found": 96.5, "passed": False, "problems": ["the set runs about 96 seconds"]}
 SPAN = {"name": "Try 1", "trace_id": "a" * 32, "span_id": "b" * 16, "parent_id": "c" * 16, "start_time": AT, "end_time": None, "status": "ERROR", "description": "1 problem(s)", "private": "",
-        "attributes": {"text": "x", "number": 1, "part": 1.5, "yes": True, "texts": ["x", "y"]}, "events": [{"name": "say", "timestamp": AT, "attributes": {"text": "hello"}}], "call": CALL, "rules": [RULE]}
+        "attributes": {"text": "x", "number": 1, "part": 1.5, "yes": True, "texts": ["x", "y"]}, "events": [{"name": "say", "timestamp": AT, "attributes": {"text": "hello"}}], "call": CALL, "rules": [RULE],
+        "evidence": [{"part": 1, "line": 2, "facts": [3, 5]}]}
 
 
 def read(**change):
@@ -58,3 +59,12 @@ def test_rule_validation():
     for change in ({"needed": None}, {"extra": 1}):
         with pytest.raises(ValidationError):
             Rule(**RULE | change)
+
+
+def test_evidence_round_trip():
+    span = read()
+    assert [(one.part, one.line, one.facts) for one in span.evidence] == [(1, 2, [3, 5])] and Span.model_validate_json(span.model_dump_json(exclude_defaults=True)) == span
+    assert "evidence" not in span.model_copy(update={"evidence": []}).model_dump_json(exclude_defaults=True)
+    with pytest.raises(ValidationError) as error:
+        read(evidence=[{"part": 1, "line": 2, "facts": [], "extra": 1}])
+    assert wrong(error.value) == "evidence.0.extra: Extra inputs are not permitted"

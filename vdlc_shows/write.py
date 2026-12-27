@@ -8,7 +8,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import llm, scripts, short, timing, topics, trace
+from . import llm, scripts, short, sourced, timing, topics, trace
 from .episode import said
 from .record import Rule
 from .report import output, say, warning
@@ -143,6 +143,8 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
         if short.wanted(show, script):
             script["short"], how = short.choose(show, script)
             say(f"- Clips for the Short, {said(how)}: " + (", ".join(f"part {clip['part']} ({said(script['segments'][clip['part'] - 1]['hook'])})" for clip in script["short"]) or "none"))
+        if trace.saving():
+            sourced.evidence(show, script, facts)
         folder = root / (name if language == show.languages[0] else f"{name}-{language}")
         folder.mkdir(parents=True)
         for file, content in (("facts", facts), ("script", script), ("check", report)):
