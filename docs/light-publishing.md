@@ -29,7 +29,8 @@ Read from the code on 2026-12-29. Use these exactly.
 
 ## Done
 
-Nothing yet.
+- **Piece 1** (`.github/workflows/vdlc-github-youtube.yml`): Prepare the show installs no tools. The step `draw` (See if something has to be drawn) gives `tools=true` for an episode that is filmed or has no `cover.jpg`, and only then Install ffmpeg and the fonts calls the same action with `tools: "true"`. Both reply patterns read capital letters too. Five new test functions are at the end of `tests/test_youtube_workflow.py`.
+- **Piece 2** (`ly2xxx/yang_film_studio`): both shows use engine commit `eca78204b629a377694ce638f3fb77e39ba0eae6`.
 
 ## Piece 1: Install only to draw
 
