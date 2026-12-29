@@ -44,10 +44,12 @@ The show's `stage.py` has a class `Short`, made from `vdlc_shows.tall.Short`. It
 | Reply | Does |
 | :-- | :-- |
 | `/publish` | Uploads the video, private, with its title, description, sources, hashtags, cover, "not made for kids" and the AI label |
-| `/publish public` | Makes that video public and puts the sources in its first comment. If it isn't there yet, it is uploaded public |
+| `/publish public` | Makes that video public and writes its first comment. If it isn't there yet, it is uploaded public |
 | `/publish A title of your own` | The same with another title; also after `public`, and for a video that is already there |
 | `/publish refilm` | Records and films the episode again with today's code and script, and uploads that. YouTube can't replace a video, so an earlier copy stays until you delete it |
 | `/publish short` | Only about the [Short](#shorts); also with `public`, `refilm` and a title |
+
+On a new public video, the first comment is the episode's end-card question, a blank line, then the `Sources:` block, with its heading. A video that has a comment of the channel's own already keeps it.
 
 An episode without a pull request of its own is posted with **Run workflow**, by its folder name: it is filmed on the spot, and the run's page has the answer.
 
@@ -87,6 +89,7 @@ seconds = [120, 185]         # the shortest and the longest set
 # min_words = 90             # the fewest words of news a story needs; 0 without it
 # hashtags = ["Comedy"]        # the show's own hashtags, after the story's, without "#"
 # short = 45                 # makes a Short of at most so many seconds, from 15 to 180, of every English set
+# under = ["Subscribe", "Watch the other show"]   # lines a new YouTube description puts before its sources
 # model = "..."              # the text model; deepseek-v4.1-flash:cloud without it
 
 [voices]
@@ -104,6 +107,8 @@ zh = "zm_yunxi"
 # notes = {Voice = "Dry and quick."}   # on the host's page, under the host's picture
 # words = {hook = "On screen: "}       # other words than the book's own, listed in vdlc_shows/words.py; empty leaves one out
 ```
+
+`under` is a list of lines that a new YouTube description puts, in order, immediately before the `Sources:` block. A Short's description has them too; videos that are already on YouTube keep theirs.
 
 ## Commands
 

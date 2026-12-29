@@ -14,6 +14,7 @@ from vdlc_shows.__main__ import main
 
 SECRETS = {"YOUTUBE_CLIENT_ID": "client-1", "YOUTUBE_CLIENT_SECRET": "hush-secret", "YOUTUBE_TOKEN": "hush-refresh"}
 SCRIPT = {"lang": "en", "title": "The Kettle", "logline": "A kettle <talks> back.", "end_card": ["Would you answer it?", "Comment: yes or no", "Test Night, with Pip"], "segments": []}
+COMMENT = "Would you answer it? Comment: yes or no\n\nSources:\nKettle talks\nhttps://news.example/kettle"
 FACTS = {"sources": [{"title": "Kettle talks", "url": "https://news.example/kettle"}, {"title": "Standings", "url": ""}], "sections": []}
 
 
@@ -128,7 +129,7 @@ def test_it_is_private_until_someone_asks_and_never_there_twice(tube, folder, ep
     before = one["snippet"]
     assert post(folder, episode, "--comment", "/publish public\r\nthanks") == 0
     assert len(tube.videos) == 1 and tube.videos["vid1"]["status"] == {"privacyStatus": "public", "selfDeclaredMadeForKids": False} and tube.videos["vid1"]["snippet"] == before
-    assert tube.comments == [("UC1", "Sources:\nKettle talks\nhttps://news.example/kettle")]
+    assert tube.comments == [("UC1", COMMENT)]
     assert post(folder, episode, "--comment", "/publish public") == 0 and len(tube.comments) == 1
     assert post(folder, episode, "--comment", "/publish") == 0 and tube.videos["vid1"]["status"]["privacyStatus"] == "public"   # never taken back
     assert tube.asked.count("POST videos") == 1
@@ -390,3 +391,51 @@ def test_an_episode_among_older_uploads_is_found(tube, folder, episode):
         tube.videos[f"old{n}"] = {"snippet": {"title": "x", "tags": [f"other-{n}"]}, "status": {"uploadStatus": "processed", "privacyStatus": "public"}}
     tube.videos["old60"]["snippet"]["tags"] = ["test-night-2026-12-22-kettle"]
     assert post(folder, episode) == 0 and "POST videos" not in tube.asked and tube.asked.count("GET playlistItems") == 2
+
+
+UNDER = ("Subscribe", "Watch the other show")
+LINES = "Subscribe\nWatch the other show\n\nSources:\nKettle talks\nhttps://news.example/kettle\n\n"
+
+
+@pytest.fixture
+def with_under(folder):
+    toml = folder / "show.toml"
+    toml.write_text(toml.read_text(encoding="utf-8").replace("[voices]", 'under = ["Subscribe", "Watch the other show"]\n\n[voices]', 1), encoding="utf-8")
+
+
+def test_under_lines_come_immediately_before_the_sources():
+    text = youtube.description(SCRIPT, FACTS, under=UNDER)
+    assert "Comment: yes or no\n\n" + LINES + youtube.MADE_WITH in text and LINES in youtube.description(SCRIPT, FACTS, short=True, under=UNDER)
+    assert "Comment: yes or no\n\nSubscribe\nWatch the other show\n\n" + youtube.MADE_WITH in youtube.description(SCRIPT, {}, under=UNDER)   # also without a source
+    assert "\n\n‹b› tea\n\nSources:" in youtube.description(SCRIPT, FACTS, under=("<b>  tea",))   # YouTube refuses < and >
+
+
+def test_without_under_no_lines_are_added():
+    text = youtube.description(SCRIPT, FACTS)
+    assert text == youtube.description(SCRIPT, FACTS, under=()) and "Subscribe" not in text
+
+
+def test_the_sources_make_room_for_the_under_lines():
+    many = {"sources": [{"title": f"Story {n}", "url": f"https://news.example/{n}/" + "x" * 90} for n in range(80)]}
+    text = youtube.description(SCRIPT, many, under=UNDER)
+    assert len(text) <= youtube.DESCRIPTION and "Subscribe\nWatch the other show\n\nSources:\nStory 0\n" in text and text.endswith(youtube.MADE_WITH)
+    assert "x" * 6000 in youtube.description(SCRIPT, FACTS, under=("x" * 6000,))   # it ends: YouTube says what is wrong
+
+
+def test_a_new_upload_gets_the_under_lines_before_the_sources(tube, folder, episode, with_under):
+    assert post(folder, episode, "--comment", "/publish") == 0 and LINES in tube.videos["vid1"]["snippet"]["description"]
+
+
+def test_a_new_short_description_gets_the_under_lines(tube, folder, episode, with_under, with_short, uploads):
+    assert post(folder, episode, *with_short, "--comment", "/publish") == 0 and uploads == ["v.mp4", "s.mp4"]
+    about = tube.videos["vid2"]["snippet"]
+    assert about["title"].endswith("#Shorts") and LINES in about["description"]
+
+
+def test_the_first_comment_starts_with_the_question(tube, folder, episode):
+    assert post(folder, episode, "--comment", "/publish public") == 0 and tube.comments == [("UC1", COMMENT)]
+    assert COMMENT.startswith(" ".join(SCRIPT["end_card"][:2]) + "\n\nSources:\n")
+
+
+def test_the_first_comment_has_no_under_lines(tube, folder, episode, with_under):
+    assert post(folder, episode, "--comment", "/publish public") == 0 and tube.comments == [("UC1", COMMENT)]
