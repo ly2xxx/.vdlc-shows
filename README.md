@@ -87,6 +87,7 @@ seconds = [120, 185]         # the shortest and the longest set
 # min_words = 90             # the fewest words of news a story needs; 0 without it
 # hashtags = ["Comedy"]        # the show's own hashtags, after the story's, without "#"
 # short = 45                 # makes a Short of at most so many seconds, from 15 to 180, of every English set
+# under = ["Subscribe", "Watch the other show"]   # lines a new YouTube description puts before its sources
 # model = "..."              # the text model; deepseek-v4.1-flash:cloud without it
 
 [voices]
@@ -104,6 +105,8 @@ zh = "zm_yunxi"
 # notes = {Voice = "Dry and quick."}   # on the host's page, under the host's picture
 # words = {hook = "On screen: "}       # other words than the book's own, listed in vdlc_shows/words.py; empty leaves one out
 ```
+
+`under` is a list of lines that a new YouTube description puts, in order, immediately before the `Sources:` block. A Short's description has them too; videos that are already on YouTube keep theirs.
 
 ## Commands
 

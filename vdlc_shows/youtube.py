@@ -238,14 +238,15 @@ def sources(facts: dict) -> str:
     return "\n".join(line for text, url in listed if re.fullmatch(r"https?://[^\s<>]+", url) for line in (text, url) if line)
 
 
-def description(script: dict, facts: dict, short: bool = False) -> str:
+def description(script: dict, facts: dict, short: bool = False, under: tuple[str, ...] = ()) -> str:
+    """`under` has the show's own lines, which go right before the sources."""
     question, found = " ".join(_plain(line) for line in script["end_card"][:2]), sources(facts)
     tags = " ".join(f"#{tag}" for tag in map(str, script.get("hashtags") or ()) if HASHTAG.fullmatch(tag))
-    parts = [_plain(script["logline"]), question, f"Sources:\n{found}" if found else "", MADE_WITH, tags]
+    parts = [_plain(script["logline"]), question, "\n".join(map(_plain, under)), f"Sources:\n{found}" if found else "", MADE_WITH, tags]
     if short:
         parts[0] += f"\n\nThe full show is on this channel: {_plain(script['title'])}"
-    while len(text := "\n\n".join(filter(None, parts))) > DESCRIPTION:
-        parts[2] = parts[2].rsplit("\n", 2)[0]   # without its last source
+    while len(text := "\n\n".join(filter(None, parts))) > DESCRIPTION and "\n" in parts[3]:
+        parts[3] = parts[3].rsplit("\n", 2)[0]   # without its last source
     return text
 
 
@@ -314,7 +315,7 @@ def _post(youtube: YouTube, show: Show, folder: Path, script: dict, facts: dict,
         if new:
             video = _film(show, folder, want.short)
             notes.append("It was filmed again just now, so watch all of it.")
-        snippet = {"title": name, "description": description(script, facts, want.short), "tags": [mark, show.name, show.host, "stand-up comedy", "cartoon"], "categoryId": COMEDY,
+        snippet = {"title": name, "description": description(script, facts, want.short, under=show.under), "tags": [mark, show.name, show.host, "stand-up comedy", "cartoon"], "categoryId": COMEDY,
                    "defaultLanguage": "en", "defaultAudioLanguage": "en"}
         id = youtube.upload(video, {"snippet": snippet, "status": {"privacyStatus": "public" if public else "private", "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True}})
         if want.short:   # YouTube takes a Short's picture from the Short itself
