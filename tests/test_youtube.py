@@ -14,6 +14,7 @@ from vdlc_shows.__main__ import main
 
 SECRETS = {"YOUTUBE_CLIENT_ID": "client-1", "YOUTUBE_CLIENT_SECRET": "hush-secret", "YOUTUBE_TOKEN": "hush-refresh"}
 SCRIPT = {"lang": "en", "title": "The Kettle", "logline": "A kettle <talks> back.", "end_card": ["Would you answer it?", "Comment: yes or no", "Test Night, with Pip"], "segments": []}
+COMMENT = "Would you answer it? Comment: yes or no\n\nSources:\nKettle talks\nhttps://news.example/kettle"
 FACTS = {"sources": [{"title": "Kettle talks", "url": "https://news.example/kettle"}, {"title": "Standings", "url": ""}], "sections": []}
 
 
@@ -128,7 +129,7 @@ def test_it_is_private_until_someone_asks_and_never_there_twice(tube, folder, ep
     before = one["snippet"]
     assert post(folder, episode, "--comment", "/publish public\r\nthanks") == 0
     assert len(tube.videos) == 1 and tube.videos["vid1"]["status"] == {"privacyStatus": "public", "selfDeclaredMadeForKids": False} and tube.videos["vid1"]["snippet"] == before
-    assert tube.comments == [("UC1", "Sources:\nKettle talks\nhttps://news.example/kettle")]
+    assert tube.comments == [("UC1", COMMENT)]
     assert post(folder, episode, "--comment", "/publish public") == 0 and len(tube.comments) == 1
     assert post(folder, episode, "--comment", "/publish") == 0 and tube.videos["vid1"]["status"]["privacyStatus"] == "public"   # never taken back
     assert tube.asked.count("POST videos") == 1
@@ -429,3 +430,12 @@ def test_a_new_short_description_gets_the_under_lines(tube, folder, episode, wit
     assert post(folder, episode, *with_short, "--comment", "/publish") == 0 and uploads == ["v.mp4", "s.mp4"]
     about = tube.videos["vid2"]["snippet"]
     assert about["title"].endswith("#Shorts") and LINES in about["description"]
+
+
+def test_the_first_comment_starts_with_the_question(tube, folder, episode):
+    assert post(folder, episode, "--comment", "/publish public") == 0 and tube.comments == [("UC1", COMMENT)]
+    assert COMMENT.startswith(" ".join(SCRIPT["end_card"][:2]) + "\n\nSources:\n")
+
+
+def test_the_first_comment_has_no_under_lines(tube, folder, episode, with_under):
+    assert post(folder, episode, "--comment", "/publish public") == 0 and tube.comments == [("UC1", COMMENT)]
