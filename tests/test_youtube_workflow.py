@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 import yaml
-from actions import Expression, fill, load
+from actions import Expression, fill, load, pairs
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE, COPY = ROOT / ".github/workflows/vdlc-github-youtube.yml", ROOT / "templates/youtube.yml"
@@ -235,3 +235,80 @@ def test_a_pick_is_never_read_as_a_wish_for_youtube():
     assert [fill(word, {"github": github, "inputs": {"pull": "8"}}) for word in words] == ["8", "", ""]
     assert [fill(word, {"github": github, "inputs": {"pull": ""}}) for word in words] == [7, "/pick 2 public", 3]
     assert FILE.read_text(encoding="utf-8").count("github.event.comment.body") == 1
+
+
+EXPECTED_POST_STEPS = [
+    "Get the repository",
+    "Get the engine",
+    "Prepare the show",
+    "Get the episode and its video",
+    "See if something has to be drawn",
+    "Install ffmpeg and the fonts",
+    "Get the voice model",
+    "Post it",
+    "Answer on the pull request",
+    "Say why it failed",
+]
+
+
+def test_the_post_job_installs_only_to_draw():
+    assert [step["name"] for step in JOB["steps"]] == EXPECTED_POST_STEPS
+    prepare = STEPS["Prepare the show"]
+    assert prepare["uses"] == "./.vdlc-engine/.github/actions/prepare"
+    assert prepare["with"] == {"show": "${{ inputs.show }}", "variables": "${{ toJSON(vars) }}"}
+    draw = STEPS["See if something has to be drawn"]
+    assert draw["id"] == "draw"
+    assert draw["env"] == {"FILM": "${{ steps.episode.outputs.film }}", "FOLDER": "${{ steps.episode.outputs.folder }}"}
+    install = STEPS["Install ffmpeg and the fonts"]
+    assert install["if"] == "steps.draw.outputs.tools == 'true'"
+    assert install["uses"] == "./.vdlc-engine/.github/actions/prepare"
+    assert install["with"] == {"show": "${{ inputs.show }}", "variables": "${{ toJSON(vars) }}", "tools": "true"}
+    assert [step["name"] for step in JOB["steps"] if step.get("with", {}).get("tools") == "true"] == ["Install ffmpeg and the fonts"]
+
+
+@pytest.mark.parametrize("film, cover, expected", [
+    ("true", "file", {"tools": "true"}),
+    ("", "file", {}),
+    ("", "none", {"tools": "true"}),
+    ("", "directory", {"tools": "true"}),
+])
+def test_the_draw_step_writes_tools_only_when_required(tmp_path, film, cover, expected):
+    out = tmp_path / "output"
+    out.write_text("")
+    folder = tmp_path / "episode"
+    folder.mkdir()
+    if cover == "file":
+        (folder / "cover.jpg").write_text("picture")
+    elif cover == "directory":
+        (folder / "cover.jpg").mkdir()
+    env = {**os.environ, "FILM": film, "FOLDER": str(folder), "GITHUB_OUTPUT": str(out)}
+    done = subprocess.run(
+        ["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", STEPS["See if something has to be drawn"]["run"]],
+        cwd=tmp_path, env=env, capture_output=True, text=True,
+    )
+    assert done.returncode == 0
+    assert pairs(out.read_text()) == expected
+
+
+@pytest.mark.parametrize("context, expected", [
+    ({"steps": {"draw": {"outputs": {"tools": "true"}}}}, True),
+    ({"steps": {"draw": {"outputs": {}}}}, False),
+])
+def test_install_runs_only_when_draw_wrote_tools(context, expected):
+    assert Expression(STEPS["Install ffmpeg and the fonts"]["if"], context).value() is expected
+
+
+@pytest.mark.parametrize("comment", [
+    "/publish Refilm",
+    "/publish PUBLIC refilm",
+    "/publish Short Refilm",
+])
+def test_a_reply_in_any_case_films(studio, comment):
+    artifacts(studio / "gh")
+    assert find(studio, COMMENT=comment) == (0, {"folder": f"shows/my/episodes/{NAME}", "film": "true"})
+
+
+def test_an_upper_case_short_needs_only_the_short(studio):
+    artifacts(studio / "gh", SHORT)
+    code, out = find(studio, COMMENT="/publish SHORT")
+    assert code == 0 and set(out) == {"folder", "short"}
