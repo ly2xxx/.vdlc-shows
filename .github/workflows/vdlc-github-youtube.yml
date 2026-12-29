@@ -87,7 +87,6 @@ jobs:
         with:
           show: ${{ inputs.show }}
           variables: ${{ toJSON(vars) }}
-          tools: "true"   # for the cover of an episode that has none, and to film
       - name: Get the episode and its video
         id: episode
         env:
@@ -116,8 +115,8 @@ jobs:
           fi
           echo "folder=$folder" >> "$GITHUB_OUTPUT"
           words="${COMMENT%%$'\n'*}"
-          if [ "$REFILM" = true ] || [[ "$words" =~ ^/publish[[:space:]]+((public|short)[[:space:]]+){0,2}refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [[ "$words" =~ ^/publish[[:space:]]+((public|refilm)[[:space:]]+){0,2}short([[:space:]]|$) ]]; then SHORT=true; fi
+          if [ "$REFILM" = true ] || [[ "${words,,}" =~ ^/publish[[:space:]]+((public|short)[[:space:]]+){0,2}refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [[ "${words,,}" =~ ^/publish[[:space:]]+((public|refilm)[[:space:]]+){0,2}short([[:space:]]|$) ]]; then SHORT=true; fi
           run=$(gh api "repos/$REPO/pulls/$PULL/commits?per_page=100" --jq '.[].commit.message' | sed -n "s#^.*Run: https://github.com/$REPO/actions/runs/\([0-9]*\)\$#\1#p" | tail -1)
           if [ -z "$run" ]; then stop "the pull request doesn't say which run made its video"; fi
           gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
@@ -139,6 +138,22 @@ jobs:
           gh api "repos/$REPO/actions/artifacts/$(jq -r .id <<< "$file")/zip" > "$RUNNER_TEMP/video.zip"
           unzip -p "$RUNNER_TEMP/video.zip" "$SHOW_PREFIX-$name.mp4" > "$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4" || stop "the run that made this episode kept no English video"
           echo "video=$RUNNER_TEMP/$SHOW_PREFIX-$name.mp4" >> "$GITHUB_OUTPUT"
+      - name: See if something has to be drawn
+        id: draw
+        env:
+          FILM: ${{ steps.episode.outputs.film }}
+          FOLDER: ${{ steps.episode.outputs.folder }}
+        run: |
+          if [ "$FILM" = "true" ] || [ ! -f "$FOLDER/cover.jpg" ]; then
+            echo "tools=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install ffmpeg and the fonts
+        if: steps.draw.outputs.tools == 'true'
+        uses: ./.vdlc-engine/.github/actions/prepare
+        with:
+          show: ${{ inputs.show }}
+          variables: ${{ toJSON(vars) }}
+          tools: "true"
       - name: Get the voice model
         if: steps.episode.outputs.film == 'true'
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
