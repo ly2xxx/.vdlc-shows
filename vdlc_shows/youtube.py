@@ -2,7 +2,7 @@
 
 Environment: YOUTUBE_CLIENT_ID, YOUTUBE_CLIENT_SECRET and YOUTUBE_TOKEN, a refresh token made while the show's own channel was chosen.
 None is ever printed, and neither is the name of a channel that isn't the show's. A video is private until someone asks for it to be public;
-its first comment, with the sources, comes then, because a private video takes no comments. The video carries the episode's name as a tag,
+its first comment, with the end card's question and the sources, comes then, because a private video takes no comments. The video carries the episode's name as a tag,
 so asking again finds it instead of posting it twice, unless it is filmed again: YouTube can't replace a video, so that makes a new one.
 A new episode takes its Short along, always private: only "/publish short public" makes that public. The Short is found by a tag of its own.
 
@@ -238,11 +238,16 @@ def sources(facts: dict) -> str:
     return "\n".join(line for text, url in listed if re.fullmatch(r"https?://[^\s<>]+", url) for line in (text, url) if line)
 
 
+def _question(script: dict) -> str:
+    """What the end card asks: its first two lines."""
+    return " ".join(_plain(line) for line in script["end_card"][:2])
+
+
 def description(script: dict, facts: dict, short: bool = False, under: tuple[str, ...] = ()) -> str:
     """`under` has the show's own lines, which go right before the sources."""
-    question, found = " ".join(_plain(line) for line in script["end_card"][:2]), sources(facts)
+    found = sources(facts)
     tags = " ".join(f"#{tag}" for tag in map(str, script.get("hashtags") or ()) if HASHTAG.fullmatch(tag))
-    parts = [_plain(script["logline"]), question, "\n".join(map(_plain, under)), f"Sources:\n{found}" if found else "", MADE_WITH, tags]
+    parts = [_plain(script["logline"]), _question(script), "\n".join(map(_plain, under)), f"Sources:\n{found}" if found else "", MADE_WITH, tags]
     if short:
         parts[0] += f"\n\nThe full show is on this channel: {_plain(script['title'])}"
     while len(text := "\n\n".join(filter(None, parts))) > DESCRIPTION and "\n" in parts[3]:
@@ -330,7 +335,7 @@ def _post(youtube: YouTube, show: Show, folder: Path, script: dict, facts: dict,
         notes.append("This episode's facts have no link to an article, so it names no source.")
     elif public:
         try:
-            youtube.comment(id, channel, f"Sources:\n{found}")
+            youtube.comment(id, channel, f"{_question(script)}\n\nSources:\n{found}")
             notes.append("The sources are in the description and in the first comment.")
         except YouTubeError as error:
             notes.append(f"The sources are in the description, but not in a comment. {said(error)}. Reply `{reply} public` to try again.")
