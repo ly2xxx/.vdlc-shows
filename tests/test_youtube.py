@@ -301,6 +301,41 @@ def test_what_a_reply_asks_for(comment, wishes, title):
     assert youtube.asked(comment) == youtube.Asked(**dict.fromkeys(wishes.split(), True), title=title)
 
 
+BARE = ["/publish", "/publish public", "/publish short", "/publish refilm"]
+
+
+@pytest.mark.parametrize("bare", BARE)
+@pytest.mark.parametrize("mark", list(".,;:!?"))
+def test_one_sentence_mark_after_a_command_word_is_ignored(mark, bare):
+    assert youtube.asked(bare + mark) == youtube.asked(bare)
+
+
+@pytest.mark.parametrize("bare", BARE)
+@pytest.mark.parametrize("marks", ["..", ",,", ".;", ":!", "??", ".:!?"])
+def test_several_sentence_marks_after_a_command_word_are_ignored(marks, bare):
+    assert youtube.asked(bare + marks) == youtube.asked(bare)
+
+
+def test_a_full_stop_after_short_public_is_not_a_title():
+    assert youtube.asked("/publish short public.") == youtube.asked("/publish short public") == youtube.Asked(short=True, public=True)
+    assert youtube.asked("/publish. Short, public!") == youtube.Asked(short=True, public=True)
+
+
+def test_a_title_after_public_command_is_unchanged():
+    assert youtube.asked("/publish public. A title") == youtube.asked("/publish public A title")
+
+
+@pytest.mark.parametrize("title", ["A title.", "A public. tea", "Shorts.", "Short.ly", "refilmed."])
+def test_punctuation_after_a_custom_title_is_kept(title):
+    assert youtube.asked(f"/publish public {title}") == youtube.Asked(public=True, title=title)
+
+
+@pytest.mark.parametrize("comment", ["", "not a publish reply", ".", "/publish.public"])
+def test_an_empty_comment_asks_for_nothing(comment):
+    with pytest.raises(ValueError, match='must begin with "/publish"'):
+        youtube.asked(comment)
+
+
 @pytest.fixture
 def with_short(folder, episode):
     """The show makes Shorts, and the episode's run made one."""
