@@ -12,6 +12,8 @@ import pytest
 import yaml
 from actions import Expression, fill, load, pairs
 
+from vdlc_shows.youtube import asked
+
 ROOT = Path(__file__).resolve().parents[1]
 FILE, COPY = ROOT / ".github/workflows/vdlc-github-youtube.yml", ROOT / "templates/youtube.yml"
 FLOW, TEMPLATE = load(FILE), load(COPY)
@@ -144,6 +146,8 @@ def test_other_replies_do_not_film(studio, comment):
 
 
 SHORT = {"id": 4, "name": f"test-night-{NAME}-short-en", "expired": False}
+VIDEO = {"id": 2, "name": f"test-night-{NAME}-video-en", "expired": False}
+BARE = [("/publish", VIDEO), ("/publish public", VIDEO), ("/publish short", SHORT), ("/publish refilm", None)]
 
 
 def test_a_new_episode_takes_its_short_along(studio):
@@ -157,6 +161,44 @@ def test_for_the_short_only_its_own_file_is_needed(studio, env):
     artifacts(studio / "gh", SHORT)
     code, out = find(studio, **env)
     assert code == 0 and set(out) == {"folder", "short"}
+
+
+def test_a_full_stop_after_short_public_does_not_add_a_video(studio):
+    artifacts(studio / "gh", SHORT)
+    code, out = find(studio, COMMENT="/publish short public.")
+    assert (code, out) == find(studio, COMMENT="/publish short public") and code == 0 and set(out) == {"folder", "short"}
+    assert out["folder"] == f"shows/my/episodes/{NAME}" and Path(out["short"]).name == f"test-night-{NAME}-short.mp4"
+
+
+def test_a_full_stop_after_refilm_needs_no_video(studio):
+    artifacts(studio / "gh")
+    assert find(studio, COMMENT="/publish refilm.") == find(studio, COMMENT="/publish refilm") == (0, {"folder": f"shows/my/episodes/{NAME}", "film": "true"})
+
+
+def same(studio, bare, marks, artifact):
+    artifacts(studio / "gh", *([artifact] if artifact else []))
+    assert asked(bare + marks) == asked(bare) and find(studio, COMMENT=bare + marks) == find(studio, COMMENT=bare)
+
+
+@pytest.mark.parametrize("bare, artifact", BARE)
+@pytest.mark.parametrize("mark", list(".,;:!?"))
+def test_one_punctuation_mark_after_each_command_word_matches_python(studio, bare, artifact, mark):
+    same(studio, bare, mark, artifact)
+
+
+@pytest.mark.parametrize("bare, artifact", BARE)
+@pytest.mark.parametrize("marks", ["..", ",,", ".;", ":!", "??", ".:!?"])
+def test_several_punctuation_marks_after_a_command_word_match_python(studio, bare, artifact, marks):
+    same(studio, bare, marks, artifact)
+
+
+@pytest.mark.parametrize("comment", [
+    "/publish. short.", "/publish. public, short! refilm.", "/publish Short", "/publish REFILM.", "/publish public. Short, Tea", "/publish short.\r\nrefilm", "/publish Tea. short.",
+    "/publish refilm.x", "/publish short.ly", "/publish publicity. short", "/publish .short", "/publish public . short"])
+def test_the_shell_and_python_choose_the_same_video(studio, comment):
+    artifacts(studio / "gh", VIDEO, SHORT)
+    want, (code, out) = asked(comment), find(studio, COMMENT=comment)
+    assert code == 0 and set(out) - {"folder"} == ({"film"} if want.refilm else {"short"} if want.short else {"short", "video"})
 
 
 @pytest.mark.parametrize("these", [[], [SHORT | {"expired": True}]])
@@ -178,7 +220,7 @@ def test_a_short_that_does_not_arrive_does_not_stop_the_episode(studio):
 
 @pytest.mark.parametrize("env, words", [
     ({"COMMENT": "/publish short", "SHORT_VIDEO": "s.mp4"}, "--comment=/publish short --short-video s.mp4"), ({"VIDEO": "v.mp4", "SHORT_VIDEO": "s.mp4"}, "--video v.mp4 --short-video s.mp4"),
-    ({"SHORT": "true", "PUBLIC": "true", "SHORT_VIDEO": "s.mp4"}, "--public --short --short-video s.mp4")])
+    ({"SHORT": "true", "PUBLIC": "true", "SHORT_VIDEO": "s.mp4"}, "--public --short --short-video s.mp4"), ({"COMMENT": "/publish public A title.", "VIDEO": "v.mp4"}, "--comment=/publish public A title. --video v.mp4")])
 def test_the_command_gets_the_wish_and_the_files(tmp_path, env, words):
     (tmp_path / "python").write_text('#!/bin/sh\necho "$@" > "$OUT"\n')
     (tmp_path / "python").chmod(0o755)

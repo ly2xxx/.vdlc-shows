@@ -115,8 +115,9 @@ jobs:
           fi
           echo "folder=$folder" >> "$GITHUB_OUTPUT"
           words="${COMMENT%%$'\n'*}"
-          if [ "$REFILM" = true ] || [[ "${words,,}" =~ ^/publish[[:space:]]+((public|short)[[:space:]]+){0,2}refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
-          if [[ "${words,,}" =~ ^/publish[[:space:]]+((public|refilm)[[:space:]]+){0,2}short([[:space:]]|$) ]]; then SHORT=true; fi
+          wish=$(sed -E 's@(^|[[:space:]])(/publish|public|short|refilm)[.,;:!?]+@\1\2@g' <<< "${words,,}")   # youtube.asked ignores these marks too
+          if [ "$REFILM" = true ] || [[ "$wish" =~ ^/publish[[:space:]]+((public|short)[[:space:]]+){0,2}refilm([[:space:]]|$) ]]; then echo "film=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [[ "$wish" =~ ^/publish[[:space:]]+((public|refilm)[[:space:]]+){0,2}short([[:space:]]|$) ]]; then SHORT=true; fi
           run=$(gh api "repos/$REPO/pulls/$PULL/commits?per_page=100" --jq '.[].commit.message' | sed -n "s#^.*Run: https://github.com/$REPO/actions/runs/\([0-9]*\)\$#\1#p" | tail -1)
           if [ -z "$run" ]; then stop "the pull request doesn't say which run made its video"; fi
           gh api "repos/$REPO/actions/runs/$run/artifacts?per_page=100" > "$RUNNER_TEMP/artifacts.json"
