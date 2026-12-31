@@ -30,3 +30,14 @@ The step that chooses the video takes the same marks away before its two pattern
 - The step already has the reply's first line in `words` and compares it in lower case, so `wish` is made from that. The plan's `comment` would join all lines into one, and `test_other_replies_do_not_film` forbids that for "/publish\nrefilm".
 - `Post it` has no pattern of its own, so it is unchanged.
 - One more test, `test_the_shell_and_python_choose_the_same_video`: twelve replies, such as "/publish. public, short! refilm." and "/publish short.ly", for which the shell must choose what `asked` says.
+
+## Phase 3: Document accepted replies and re-run affected existing tests
+
+**Status:** done. **Files changed:** `README.md`, `tests/test_readme.py`.
+
+The README's section on posting to YouTube says which marks are ignored, and that a title keeps its own. A test holds it to that sentence.
+
+- `sdlc_stage.py verify --feature 012-publish-ignores-right-after-publish-publ --phase 3 --full`: exit 0. All three Verify blocks passed, and the whole suite: 983 passed.
+- `ruff check .` (0.17.8): no findings.
+
+**Deviations from the plan:** none.
