@@ -199,6 +199,7 @@ class YouTube:
 # ---------------------------------------------------------------- the words
 
 WISHES = ("short", "public", "refilm")
+_SENTENCE_PUNCTUATION = ".,;:!?"
 
 
 @dataclass
@@ -210,14 +211,26 @@ class Asked:
     title: str = ""        # another one than the script's
 
 
+def _without_sentence_punctuation(word: str) -> str:
+    """A command word as if nothing came after it: "public." is "public". Any other word stays as it is."""
+    lower = word.lower()
+    for command in ("/publish", *WISHES):
+        if lower.startswith(command):
+            rest = word[len(command):]
+            if rest and all(mark in _SENTENCE_PUNCTUATION for mark in rest):
+                return word[:len(command)]
+    return word
+
+
 def asked(comment: str) -> Asked:
-    """"/publish", then any of "short", "public" and "refilm", then a title, all optional."""
+    """"/publish", then any of "short", "public" and "refilm", then a title, all optional. The workflow reads the first ones in the same way."""
     words = (comment.strip().splitlines() or [""])[0].split()
-    if not words or words[0] != "/publish":
+    if not words or _without_sentence_punctuation(words[0]) != "/publish":
         raise ValueError('the reply must begin with "/publish" or "/publish public"')
     words, wishes = words[1:], {}
-    while words and words[0].casefold() in WISHES and words[0].casefold() not in wishes:
-        wishes[words.pop(0).casefold()] = True
+    while words and (wish := _without_sentence_punctuation(words[0]).casefold()) in WISHES and wish not in wishes:
+        wishes[wish] = True
+        words.pop(0)
     return Asked(**wishes, title=" ".join(words))
 
 

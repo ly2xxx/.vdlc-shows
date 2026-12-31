@@ -49,6 +49,8 @@ The show's `stage.py` has a class `Short`, made from `vdlc_shows.tall.Short`. It
 | `/publish refilm` | Records and films the episode again with today's code and script, and uploads that. YouTube can't replace a video, so an earlier copy stays until you delete it |
 | `/publish short` | Only about the [Short](#shorts); also with `public`, `refilm` and a title |
 
+One or more of the marks `. , ; : ! ?` immediately after `/publish`, `public`, `short`, or `refilm` are ignored; punctuation after a custom title is kept.
+
 On a new public video, the first comment is the episode's end-card question, a blank line, then the `Sources:` block, with its heading. A video that has a comment of the channel's own already keeps it.
 
 An episode without a pull request of its own is posted with **Run workflow**, by its folder name: it is filmed on the spot, and the run's page has the answer.
