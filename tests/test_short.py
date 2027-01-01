@@ -85,7 +85,7 @@ def test_only_an_english_set_has_one(show):
 
 @pytest.mark.parametrize("wrong, said", [
     ({"part": 1}, "whole numbers"), ("1", "whole numbers"), ({"part": True, "from": 1, "to": 2}, "whole numbers"), (clip(6, 1, 1), "no such lines"), (clip(0, 1, 1), "no such lines"), (clip(1, 0, 2), "no such lines"),
-    (clip(1, 2, 1), "no such lines"), (clip(1, 1, 3), "no such lines"), (clip(2, 1, 1), "doesn't end on a line with a laugh"), (clip(4, 1, 1), "doesn't end on"), (clip(3, 1, 2), "it takes 53 seconds, and 42 is the most")])
+    (clip(1, 2, 1), "no such lines"), (clip(1, 1, 3), "no such lines"), (clip(2, 1, 1), "doesn't end on a line with a laugh"), (clip(4, 1, 1), "doesn't end on"), (clip(3, 1, 2), "it takes 53 seconds, and 41 is the most")])
 def test_what_is_no_clip(show, wrong, said):
     assert said in short.problem(show, a_set(), wrong) and short.problem(show, a_set(), clip(2, 1, 2)) == ""
 
@@ -125,7 +125,7 @@ def test_the_model_call_and_clips_are_recorded(noted):
 def test_fits_the_short_rule_is_recorded_for_a_refused_clip(noted):
     choose, _ = noted({"clips": [{"part": 3, "to": 2}, {"part": 1, "to": 2}, "?"]})
     assert [(rule.name, rule.passed, rule.found) for rule in choose.rules] == [("fits the Short", False, '{"part": 3, "from": 1, "to": 2}'), ("fits the Short", False, '"?"')]
-    assert choose.rules[0].needed == "lines of one part that end on a laugh, in 42 seconds at most" and choose.rules[0].problems == ["part 3, lines 1 to 2: it takes 53 seconds, and 42 is the most"]
+    assert choose.rules[0].needed == "lines of one part that end on a laugh, in 41 seconds at most" and choose.rules[0].problems == ["part 3, lines 1 to 2: it takes 53 seconds, and 41 is the most"]
 
 
 def test_a_clip_always_has_its_set_up(show, model):
@@ -158,7 +158,7 @@ def test_without_a_key_it_does_not_ask_again(show, model, monkeypatch):
 def test_the_best_parts_that_fit_play_the_best_first(show):
     ranked = [clip(5, 1, 2), clip(1, 1, 2), clip(2, 1, 3)]   # 8.9, 22.3 and 18.9 seconds
     best = short.cut(show, a_set(short=ranked))
-    assert names(best) == ["Five", "One"] and short.length(best) == pytest.approx(0.35 + 8.9 + 0.4 + 22.3 + 3) and best["title"] == "The Kettle"
+    assert names(best) == ["Five", "One"] and short.length(best) == pytest.approx(0.35 + 8.9 + 0.4 + 22.3 + 4) and best["title"] == "The Kettle"
     longer = a_set(short=[clip(2, 1, 3), clip(1, 1, 2), clip(5, 1, 2)])
     longer["segments"][0]["lines"][0]["speech"] = 14.0
     assert names(short.cut(show, longer)) == ["Two", "Five"]   # what doesn't fit makes room for the next
@@ -335,3 +335,47 @@ def test_the_readme_shorts_steps_name_the_news_first():
     for words in ("The first line of part 1, the news, goes in front of the clips when it takes at most 15 seconds and the best clip is not from part 1 already, and it needs no laugh.",
                   "the news first and then the best clips", "A changed list plays as it is written."):
         assert words in text
+
+
+CALENDAR = {"type": "calendar", "good": "Checking the table twice", "avoid": "Booking a victory parade"}
+
+
+def with_calendar(**more):
+    """The five parts, and a page of the calendar with the loudest laugh before the last one."""
+    script = a_set(**more)
+    script["segments"].insert(4, {"name": "Page", "hook": "Hook Page", "card": CALENDAR, "lines": [{"text": "Today is good for checking twice.", "mood": "happy", "speech": 4.0, "beat": "big laugh"}]})
+    return script
+
+
+def test_the_short_edges_end_at_four():
+    assert short.EDGES == (0.35, 0.0, 4.0)
+
+
+def test_problem_names_the_calendar_clip(show):
+    assert short.problem(show, with_calendar(), clip(5, 1, 1)) == "part 5, lines 1 to 1: the calendar is on the closing screen"
+    assert short.problem(show, with_calendar(), clip(6, 1, 2)) == ""
+
+
+def test_the_model_cannot_pick_the_calendar(show, model):
+    model({"clips": [{"part": 5, "to": 1, "needs": "nothing"}, {"part": 2, "to": 2, "needs": "nothing"}]})
+    assert short.choose(show, with_calendar())[0] == [clip(1, 1, 1), clip(2, 1, 2)]
+
+
+def test_the_rule_never_picks_the_calendar(show):
+    assert [one["part"] for one in short.by_rule(show, with_calendar())] == [2, 1, 6]
+
+
+def test_the_prompt_leaves_out_the_calendar_lines(show):
+    asked = short.prompt(show, with_calendar())
+    assert "Today is good for" not in asked and "Hook Page" not in asked and [f"Part {n} (" in asked for n in range(1, 7)] == [True] * 4 + [False, True]
+
+
+def test_cut_keeps_the_calendar_card_and_drops_its_clip(show):
+    best = short.cut(show, with_calendar(short=[clip(5, 1, 1), clip(2, 1, 2)], day="2027-01-02"))
+    assert names(best)[0] == "Two" and "Page" not in names(best) and best["calendar"] == CALENDAR and best["day"] == "2027-01-02"
+    assert "calendar" not in short.cut(show, a_set())
+
+
+def test_a_short_with_a_calendar_is_at_most_45_seconds(show):
+    for script in (with_calendar(), with_calendar(short=[clip(1, 1, 2), clip(2, 1, 3), clip(6, 1, 2)])):
+        assert short.length(short.cut(show, script)) <= 45

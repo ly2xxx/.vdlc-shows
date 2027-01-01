@@ -9,11 +9,11 @@ from __future__ import annotations
 import json
 import time
 
-from . import llm, timing, trace
+from . import llm, scripts, timing, trace
 from .record import Rule
 from .settings import Show
 
-EDGES = (0.35, 0.0, 3.0)   # he talks at once, doesn't walk off, and stays for the question
+EDGES = (0.35, 0.0, 4.0)   # he talks at once, doesn't walk off, and stays for the question and the calendar's page
 RANKED = 5      # clips to ask for: one of the first may be too long for what is left
 ENOUGH = 0.8    # of the time there is: below it, clips of the rule fill up what the model left
 OPENING = 15.0  # seconds: a first line longer than this is no opening
@@ -57,6 +57,8 @@ def problem(show: Show, script: dict, clip: object) -> str:
     parts, name = script["segments"], f"part {clip['part']}, lines {clip['from']} to {clip['to']}"
     if not 1 <= clip["part"] <= len(parts) or not 1 <= clip["from"] <= clip["to"] <= len(parts[clip["part"] - 1]["lines"]):
         return f"{name}: there are no such lines"
+    if clip["part"] in scripts.calendars(script):
+        return f"{name}: the calendar is on the closing screen"
     if not _laughs(_lines(script, clip)[-1]) and {key: clip[key] for key in ("part", "from", "to")} != opening(script):
         return f"{name}: it doesn't end on a line with a laugh"
     room = show.short - EDGES[0] - EDGES[2]
@@ -81,6 +83,8 @@ def prompt(show: Show, script: dict) -> str:
            f"The show is {show.name}. The comic is {show.host}, a cartoon character. This headline stays on the screen the whole time: {script['title']}", f"The story: {script['logline']}", "",
            "The set. After each line: its length, and how the room reacts."]
     for number, segment in enumerate(script["segments"], 1):
+        if number in scripts.calendars(script):
+            continue
         out += ["", f"Part {number} (on the screen: {segment['hook']})"]
         out += [f"  {n}. {line['text']} ({timing.speech_seconds(line):.0f} s{', ' + line['beat'] if line.get('beat') else ''})" for n, line in enumerate(segment["lines"], 1)]
     start = ("The video first plays line 1 of part 1, the news, and then your clips. So everybody has heard that line, and no other. Name part 1 only when its clip is the funniest of all, and then put it first."
@@ -151,13 +155,15 @@ def _taken(show: Show, script: dict, ranked: list[dict], good: int) -> list[dict
 
 
 def cut(show: Show, script: dict) -> dict:
-    """The set of the Short: the script with only the parts that fit, the news first and then the best. Its lines keep their recorded voice."""
+    """The set of the Short: the script with only the parts that fit, the news first and then the best. Its lines keep their recorded voice.
+    The calendar's card, when the set has one, stands beside them for the closing screen."""
     listed, rule = script.get("short") if isinstance(script.get("short"), list) else [], by_rule(show, script)
     good = [clip for clip in listed if not problem(show, script, clip)]
     taken = _taken(show, script, [*good, *rule] if good else opened(script, rule), len(good)) or _taken(show, script, rule, 0)   # the news alone is no Short
     if not taken:
         raise ValueError(f"no part of the set ends on a laugh within {show.short} seconds, so there is no Short")
-    return script | {"segments": [script["segments"][clip["part"] - 1] | {"lines": _lines(script, clip)} for clip in taken]}
+    page = {"calendar": script["segments"][number - 1]["card"] for number in scripts.calendars(script)}
+    return script | page | {"segments": [script["segments"][clip["part"] - 1] | {"lines": _lines(script, clip)} for clip in taken]}
 
 
 def length(cut_script: dict) -> float:
