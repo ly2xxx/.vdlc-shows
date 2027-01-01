@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -84,7 +85,7 @@ def test_only_an_english_set_has_one(show):
 
 @pytest.mark.parametrize("wrong, said", [
     ({"part": 1}, "whole numbers"), ("1", "whole numbers"), ({"part": True, "from": 1, "to": 2}, "whole numbers"), (clip(6, 1, 1), "no such lines"), (clip(0, 1, 1), "no such lines"), (clip(1, 0, 2), "no such lines"),
-    (clip(1, 2, 1), "no such lines"), (clip(1, 1, 3), "no such lines"), (clip(1, 1, 1), "doesn't end on a line with a laugh"), (clip(4, 1, 1), "doesn't end on"), (clip(3, 1, 2), "it takes 53 seconds, and 42 is the most")])
+    (clip(1, 2, 1), "no such lines"), (clip(1, 1, 3), "no such lines"), (clip(2, 1, 1), "doesn't end on a line with a laugh"), (clip(4, 1, 1), "doesn't end on"), (clip(3, 1, 2), "it takes 53 seconds, and 42 is the most")])
 def test_what_is_no_clip(show, wrong, said):
     assert said in short.problem(show, a_set(), wrong) and short.problem(show, a_set(), clip(2, 1, 2)) == ""
 
@@ -97,7 +98,7 @@ def test_the_question_shows_the_whole_set(show):
 
 def test_the_models_ranking_is_kept_without_what_is_no_clip(show, model):
     asked = model({"clips": [{"part": 2, "to": 3, "needs": "nothing", "why": "x"}, {"part": 3, "to": 2}, {"part": 2, "to": 2}, {"part": 1, "to": 2}, "?", {"to": 2}]})
-    assert short.choose(show, a_set()) == ([clip(2, 1, 3), clip(1, 1, 2)], "ranked by the model") and len(asked) == 1
+    assert short.choose(show, a_set()) == ([clip(1, 1, 1), clip(2, 1, 3)], "ranked by the model") and len(asked) == 1
 
 
 @pytest.fixture
@@ -117,7 +118,7 @@ def noted(show, tmp_path, monkeypatch):
 
 def test_the_model_call_and_clips_are_recorded(noted):
     choose, call = noted({"clips": [{"part": 2, "to": 3, "needs": "nothing", "why": "the best\ntwist"}, {"part": 1, "to": 2}]})
-    assert choose.name == "Choose the Short's clips" and choose.attributes == {"how": "ranked by the model", "clips": ["part 2, lines 1 to 3: the best twist", "part 1, lines 1 to 2"]}
+    assert choose.name == "Choose the Short's clips" and choose.attributes == {"how": "ranked by the model", "clips": ["part 1, lines 1 to 1: the news first", "part 2, lines 1 to 3: the best twist"]}
     assert (call.name, call.parent_id) == ("Ask the model", choose.span_id) and "twist" in str(call.call.answer) and len(call.call.prompt) == call.call.prompt_letters > 100
 
 
@@ -130,21 +131,21 @@ def test_fits_the_short_rule_is_recorded_for_a_refused_clip(noted):
 def test_a_clip_always_has_its_set_up(show, model):
     """The first real Short began with "That wait was my food app" and "At my aunt's house", without what had happened."""
     model({"clips": [clip(2, 3, 3), clip(1, 2, 2)]})
-    assert short.choose(show, a_set())[0] == [clip(2, 1, 3), clip(1, 1, 2)]
+    assert short.choose(show, a_set())[0] == [clip(1, 1, 1), clip(2, 1, 3)]
 
 
 def test_a_joke_that_needs_another_part_goes_to_the_end(show, model):
     model({"clips": [{"part": 5, "to": 2, "needs": "the kettle's name, from part 2"}, {"part": 1, "to": 2, "needs": "Nothing."}, {"part": 2, "to": 2, "needs": None}]})
     assert short.choose(show, a_set())[0] == [clip(1, 1, 2), clip(2, 1, 2), clip(5, 1, 2)]
     model({"clips": [{"part": 5, "to": 2, "needs": "part 2"}]})
-    assert short.choose(show, a_set()) == ([clip(5, 1, 2)], "ranked by the model")   # better than none
+    assert short.choose(show, a_set()) == ([clip(1, 1, 1), clip(5, 1, 2)], "ranked by the model")   # better than none
 
 
 @pytest.mark.parametrize("answers, why", [([{"clips": []}, []], "the model gave none"), ([{"clips": [clip(9, 1, 1)]}] * 2, "part 9, lines 1 to 1: there are no such lines"), ([OSError("x"), TimeoutError()], r"did not answer \(TimeoutError\)")])
 def test_without_the_model_a_rule_chooses(show, model, answers, why):
     asked = model(*answers)
     clips, how = short.choose(show, a_set())
-    assert clips == [clip(2, 1, 2), clip(1, 1, 2), clip(5, 1, 2)] and len(asked) == 2   # the loudest, then the quickest; the goodbye last; part 3 is too long, part 4 has no laugh
+    assert clips == [clip(1, 1, 1), clip(2, 1, 2), clip(5, 1, 2)] and len(asked) == 2   # the news, then the loudest, then the quickest; the goodbye last; part 3 is too long, part 4 has no laugh
     assert re.search(f"^by the fixed rule, because .*{why}", how)
 
 
@@ -167,7 +168,7 @@ def test_the_best_parts_that_fit_play_the_best_first(show):
 
 
 def test_a_set_from_before_or_with_a_wrong_list_still_has_one(show):
-    assert names(short.cut(show, a_set())) == names(short.cut(show, a_set(short="?"))) == names(short.cut(show, a_set(short=[clip(9, 1, 1), 7]))) == ["Two", "One"]
+    assert names(short.cut(show, a_set())) == names(short.cut(show, a_set(short="?"))) == names(short.cut(show, a_set(short=[clip(9, 1, 1), 7]))) == ["One", "Two", "Five"]
 
 
 def test_it_is_never_longer_than_the_setting(show):
@@ -228,3 +229,109 @@ def test_a_show_without_the_setting_films_none(folder, show, whole, ffmpeg, caps
     toml = folder / "show.toml"
     change(folder, toml, toml.read_text(encoding="utf-8"))
     assert main(["short", "--show", str(folder), "--episode", str(whole)]) == (2 if said else 0) and said in capsys.readouterr().err
+
+
+LONG = "The first clip decides whether anyone stays: a stranger must see at once what it is about."
+NEWS = ("The video first plays line 1 of part 1, the news, and then your clips. So everybody has heard that line, and no other. "
+        "Name part 1 only when its clip is the funniest of all, and then put it first.")
+
+
+def slow_news():
+    """The set with a first line that is too long to open with."""
+    script = a_set()
+    script["segments"][0]["lines"][0]["speech"] = 16.0
+    return script
+
+
+def test_the_opening_is_the_news_when_it_is_short():
+    assert short.opening(a_set()) == clip(1, 1, 1)
+
+
+def test_there_is_no_opening_without_a_part_1_line():
+    script = a_set()
+    script["segments"][0]["lines"] = []
+    assert short.opening(script) is None and short.opening({"segments": []}) is None
+
+
+def test_there_is_no_opening_when_the_news_is_too_long():
+    assert short.opening(slow_news()) is None and short.opened(slow_news(), [clip(2, 1, 2)]) == [clip(2, 1, 2)]
+
+
+def test_an_empty_clip_list_is_unchanged():
+    assert short.opened(a_set(), []) == []
+
+
+def test_the_opening_needs_no_laugh(show):
+    assert short.problem(show, a_set(), clip(1, 1, 1)) == ""
+
+
+def test_the_opening_is_refused_when_the_news_is_too_long(show):
+    assert "doesn't end on a line with a laugh" in short.problem(show, slow_news(), clip(1, 1, 1))
+    script = a_set()
+    script["segments"][0]["lines"] = []
+    assert "there are no such lines" in short.problem(show, script, clip(1, 1, 1))
+
+
+def test_the_news_is_put_before_the_models_clips(show, model):
+    model({"clips": [clip(2, 1, 2), clip(1, 1, 2) | {"why": "a pun"}, clip(5, 1, 2)]})
+    clips, _, why = short._choose(show, a_set())
+    assert clips == [clip(1, 1, 1), clip(2, 1, 2), clip(5, 1, 2)] and why[1] == "the news first"
+
+
+def test_the_news_is_put_before_the_rules_clips(show, model):
+    model({"clips": []}, [])
+    clips, how, why = short._choose(show, a_set())
+    assert clips == [clip(1, 1, 1), clip(2, 1, 2), clip(5, 1, 2)] and why[1] == "the news first" and how.startswith("by the fixed rule")
+
+
+@pytest.mark.parametrize("last", [1, 2])
+def test_the_news_is_not_put_before_a_part_1_clip(show, model, last):
+    model({"clips": [clip(1, 1, last) | {"why": "a pun"}, clip(2, 1, 3)]})
+    clips, _, why = short._choose(show, a_set())
+    assert clips == [clip(1, 1, last), clip(2, 1, 3)] and why[1] == "a pun"
+
+
+def test_a_list_by_hand_plays_as_written(show):
+    best = short.cut(show, a_set(short=[clip(2, 1, 2)]))
+    assert names(best) == ["Two", "One"] and len(best["segments"][1]["lines"]) == 2   # the rule still fills up, with a whole clip
+
+
+def test_the_rule_is_tried_when_the_opening_leaves_no_laugh(show):
+    script = a_set()
+    for part in (1, 4):
+        for line in script["segments"][part]["lines"][:2]:
+            line["speech"] = 17.5
+    best = short.cut(show, script)
+    assert short.opening(script) == clip(1, 1, 1) and names(best) == ["Two"]
+    assert short._laughs(best["segments"][0]["lines"][-1]) and short.length(best) <= show.short
+
+
+def test_the_prompt_has_the_news_first_when_there_is_an_opening(show):
+    text = short.prompt(show, a_set())
+    assert NEWS in text and LONG not in text
+
+
+def test_the_prompt_keeps_the_old_line_without_an_opening(show):
+    text = short.prompt(show, slow_news())
+    assert LONG in text and NEWS not in text
+
+
+def test_a_hand_written_opening_passes_check(folder, show, capsys):
+    from test_check import FACTS
+    from test_scripts import valid
+    where = folder / "episodes/2026-12-22-kettle"
+    where.mkdir(parents=True)
+    script = valid() | {"short": [clip(1, 1, 1)]}
+    script["segments"][0]["lines"][0].pop("beat", None)
+    assert short.opening(script)
+    (where / "facts.json").write_text(json.dumps(FACTS), encoding="utf-8")
+    (where / "script.json").write_text(json.dumps(script), encoding="utf-8")
+    main(["check", "--show", str(folder), "--episode", str(where)])
+    assert "the Short's" not in capsys.readouterr().out
+
+
+def test_the_readme_shorts_steps_name_the_news_first():
+    text = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
+    for words in ("The first line of part 1, the news, goes in front of the clips when it takes at most 15 seconds and the best clip is not from part 1 already, and it needs no laugh.",
+                  "the news first and then the best clips", "A changed list plays as it is written."):
+        assert words in text

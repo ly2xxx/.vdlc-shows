@@ -144,7 +144,7 @@ def test_the_last_job_the_issue_and_the_pull_request_show_the_same_table(runs):
     page, pull, (started, ready) = run.pages["6 · Open the pull request"], run.told("pull.md"), run.comments()
     rows = [line for line in page.splitlines() if line.startswith("|")]
     assert rows[0] == "|  | English | Chinese |" and rows[2].count("[Download](https://example.test/test-night-") == 2 and rows[4].count("[PDF](https://github.com/owner/studio/blob/test-night/") == 2
-    assert re.fullmatch(r"\| \*\*Short\*\* \| \[Download\]\(https://example.test/test-night-[\w-]+-short-en\), 0:\d\d, 0.0 MB: A short hook \+ A short hook \| – \|", rows[3])
+    assert re.fullmatch(r"\| \*\*Short\*\* \| \[Download\]\(https://example.test/test-night-[\w-]+-short-en\), 0:\d\d, 0.0 MB: A short hook \+ A short hook \+ A short hook \| – \|", rows[3])
     assert all(line in pull and line in ready for line in rows)
     assert started.startswith("Making story 1, **The Lift Wants a Word**, in English and Chinese\n") and "actions/runs/99" in started
     assert "review [the pull request](https://github.com/owner/studio/pull/8)" in page and "Skipped" not in page and pull.startswith("Test Night: The $(touch hacked) `lift` / 你的腿\n")
@@ -179,12 +179,12 @@ def test_what_fails_never_stops_the_rest(runs):
 
 def test_the_short_is_made_of_the_chosen_parts(runs):
     run = runs["daily"]
-    assert "- Clips for the Short, ranked by the model: part 3 (A short hook), part 1 (A short hook)\n" in run.pages["2 · Write the script"]
+    assert "- Clips for the Short, ranked by the model: part 1 (A short hook), part 3 (A short hook)\n" in run.pages["2 · Write the script"]
     page = run.pages["4 · Film the video (English)"]
     assert page.index("[Download the video]") < page.index("-short.mp4**: 0:") < page.index("[Download the Short](https://example.test/test-night-") and "Short" not in run.pages["4 · Film the video (Chinese)"]
     branch = next(name for name in run.branches() if name != "main")
     script = json.loads(git("show", f"{branch}:{EPISODES}/{branch[11:21]}-{LIFT}/script.json", at=run.folder / "studio.git"))
-    assert script["short"] == [{"part": 3, "from": 1, "to": 4}, {"part": 1, "from": 1, "to": 4}]
+    assert script["short"] == [{"part": 1, "from": 1, "to": 1}, {"part": 3, "from": 1, "to": 4}]
 
 
 @pytest.mark.parametrize("name, why", [("no short", "ffmpeg ended with 1: no space left"), ("slow short", "It gave no reason, or ran out of time")])
