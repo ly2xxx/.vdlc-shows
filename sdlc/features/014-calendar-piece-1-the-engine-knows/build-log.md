@@ -13,3 +13,21 @@ Commands and results:
 - `ruff check .`: All checks passed.
 
 Deviations from the plan: none.
+
+## Phase 2: Calendar count and place in the shape
+
+Status: built.
+Files changed: `vdlc_shows/scripts.py`, `tests/test_scripts.py`, `tests/fixtures/show/checks.py`.
+
+`_shape` refuses a second calendar and one outside the last segment but one, each with the design's words. A calendar that is missing is no problem.
+
+Commands and results:
+
+- `python -m pytest tests/test_scripts.py`: 74 passed.
+- `ruff check .`: All checks passed.
+
+Deviations from the plan, and why each stands:
+
+- The fixture declares `"calendar": {"good": 30, "avoid": 30}`, as every other card is declared, not `{"width": 60}`. The engine already checks each field of a card against such a length, so `_card_limit` and the addition to `_card` are not needed and are left out. The long-text test uses 31 letters.
+- The helper is called `calendars`, without an underscore, because `short.py` uses it in phase 3.
+- A calendar in the last segment is tested as out of place too, and an invented number on the page as refused.
