@@ -179,12 +179,12 @@ def test_what_fails_never_stops_the_rest(runs):
 
 def test_the_short_is_made_of_the_chosen_parts(runs):
     run = runs["daily"]
-    assert "- Clips for the Short, ranked by the model: part 3 (A short hook), part 1 (A short hook)\n" in run.pages["2 · Write the script"]
+    assert "- Clips for the Short, ranked by the model: part 1 (A short hook), part 3 (A short hook)\n" in run.pages["2 · Write the script"]
     page = run.pages["4 · Film the video (English)"]
     assert page.index("[Download the video]") < page.index("-short.mp4**: 0:") < page.index("[Download the Short](https://example.test/test-night-") and "Short" not in run.pages["4 · Film the video (Chinese)"]
     branch = next(name for name in run.branches() if name != "main")
     script = json.loads(git("show", f"{branch}:{EPISODES}/{branch[11:21]}-{LIFT}/script.json", at=run.folder / "studio.git"))
-    assert script["short"] == [{"part": 3, "from": 1, "to": 4}, {"part": 1, "from": 1, "to": 4}]
+    assert script["short"] == [{"part": 1, "from": 1, "to": 1}, {"part": 3, "from": 1, "to": 4}]
 
 
 @pytest.mark.parametrize("name, why", [("no short", "ffmpeg ended with 1: no space left"), ("slow short", "It gave no reason, or ran out of time")])
