@@ -83,3 +83,76 @@ def test_a_card_is_drawn_larger_and_not_blown_up():
     big.line([(70, 70), (90, 70)], fill="white", width=1)
     assert layer.getpixel((30, 30)) == layer.getpixel((60, 60)) == (255, 0, 0) and layer.getpixel((64, 64)) == (0, 0, 0)
     assert layer.getpixel((150, 122)) == (0, 0, 255) and layer.getpixel((240, 210)) == (255, 255, 255)
+
+
+PAGE = {"type": "calendar", "good": "Checking the table twice", "avoid": "Booking a victory parade"}
+
+
+def test_the_heading_is_the_uppercase_day():
+    assert tall.heading("2027-01-02") == "SATURDAY 2 JANUARY" and tall.heading("2027-12-31") == "FRIDAY 31 DECEMBER"
+
+
+def test_the_heading_without_a_day():
+    assert tall.heading(None) == tall.heading("") == "TODAY'S CALENDAR"
+
+
+@pytest.fixture
+def blocks(stage, monkeypatch):
+    """Every text that is fitted into a box, with the box, and drawn all the same."""
+    seen, real = [], stage.block
+    monkeypatch.setattr(stage, "block", lambda d, text, box, *how, **more: seen.append((text, box)) or real(d, text, box, *how, **more))
+    return seen
+
+
+def closing(stage, **more):
+    stage.script = stage.script | more
+    return stage.frame(stage.end + 1.5)
+
+
+def test_the_page_size_and_mode(stage):
+    page = stage.page(PAGE, "2027-01-02")
+    assert tall.PAGE == (880, 360) == page.size and page.mode == "RGBA" and tall.Short.HEADER == (190, 44, 44)
+
+
+def test_a_30_letter_text_stays_inside_the_page(stage, blocks):
+    long = "WWWWWWWWWWWWWW WWWWWWWWWWWWWWW"
+    empty = stage.page(PAGE | {"good": "", "avoid": ""}, "2027-09-22")
+    full = stage.page(PAGE | {"good": long, "avoid": long}, "2027-09-22")
+    left, top, right, bottom = ImageChops.difference(empty.convert("RGB"), full.convert("RGB")).getbbox()
+    assert len(long) == 30 and left >= 290 and top >= 90 and right <= tall.PAGE[0] - 30 and bottom <= 336   # what is really drawn, beside the labels
+    assert {"GOOD FOR", "AVOID", long} <= {text for text, _ in blocks} and all(0 <= box[0] < box[2] <= 880 and 0 <= box[1] < box[3] <= 360 for _, box in blocks)
+
+
+def test_the_header_is_the_page_heading(stage, blocks):
+    for day in ("2027-01-02", None):
+        blocks.clear()
+        page = stage.page(PAGE, day)
+        assert page.getpixel((20, 40))[:3] == tall.Short.HEADER and blocks[0][0] == tall.heading(day) and blocks[0][1][3] < 80
+
+
+def test_the_closing_screen_with_a_calendar(stage, blocks):
+    plain = closing(stage)
+    blocks.clear()
+    one = closing(stage, calendar=PAGE, day="2027-01-02")
+    places = {text: box for text, box in blocks}
+    assert places["Would you answer it?"][1] < tall.BAND[3] and places["The full show is on our channel, Test Night"][3] <= tall.CARD[1] and "Comment: yes or no" in places
+    assert one.getpixel((120, 340)) == tall.Short.HEADER and not differs(plain, one, CAPTIONS)   # the page begins at 300
+    assert differs(one, closing(stage, day="2027-01-03"), (100, 300, 980, 380)) and differs(one, closing(stage, calendar=PAGE | {"good": "Else"}), (100, 380, 980, 660))
+
+
+def test_the_closing_screen_without_a_calendar_is_unchanged(stage, blocks, monkeypatch):
+    def page(card, day):
+        raise AssertionError("there is no calendar")
+    monkeypatch.setattr(stage, "page", page, raising=False)
+    closing(stage)
+    places = {text: box for text, box in blocks}
+    assert tall.CARD[0] < places["Would you answer it?"][1] and places["TEST NIGHT"][1] < tall.BAND[3] and places["The full show is on our channel, Test Night"][3] == tall.CARD[1] - 35
+    stage.script = stage.script | {"calendar": PAGE}
+    assert stage.frame(1).size == (1080, 1920)   # while he talks, nobody asks for it
+
+
+def test_a_show_draws_its_own_page(stage, monkeypatch):
+    asked = []
+    monkeypatch.setattr(stage, "page", lambda card, day: asked.append((card, day)) or Image.new("RGBA", tall.PAGE, "red"), raising=False)
+    frame = closing(stage, calendar=PAGE, day="2027-01-02")
+    assert asked == [(PAGE, "2027-01-02")] and frame.getpixel((540, 302)) == frame.getpixel((540, 656)) == (255, 0, 0) != frame.getpixel((540, 298))

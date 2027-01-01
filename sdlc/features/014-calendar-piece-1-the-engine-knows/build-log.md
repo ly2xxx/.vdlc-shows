@@ -47,3 +47,25 @@ Commands and results:
 Deviations from the plan, and why each stands:
 
 - No `_calendar_part` and no filters in `by_rule`, `choose` and `cut`: they already drop every clip for which `problem` has an answer, and `scripts.calendars` finds the page.
+
+## Phase 4: The calendar page and closing screen
+
+Status: built.
+Files changed: `vdlc_shows/tall.py`, `tests/test_tall.py`, `README.md`, `docs/vdlc-shows.md`.
+
+On the closing screen of a Short with a calendar, the question stands on top, the page with the date below it, and under that where the full show is. A show can draw its own `page`. Without a calendar nothing changes.
+
+Commands and results:
+
+- `python -m pytest tests/test_tall.py`: 16 passed.
+- The 31 test files of `tests/`, in parallel: all passed.
+- `ruff check .`: All checks passed.
+- Looked at the closing screens of both studio shows with their own pages.
+
+Deviations from the plan, and why each stands:
+
+- The page is pasted in the middle, 100 from the left, not at 0: it is 880 wide and the picture 1080.
+- The question is drawn in the band by `frame`, where the show's name is without a calendar. `_question` stays as it is.
+- The header is 76 high with an ink line around it, so its colour is tested at (20, 40), not at (0, 0), which is a clear corner.
+- `advice(d, card, box)` draws the two labels and texts, so that a show with its own page can use it.
+- The 30-letter test also compares the drawn pixels: a box inside the page does not prove that the letters are.
