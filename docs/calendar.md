@@ -32,6 +32,9 @@ Read from the code and tried on 2027-01-01. Use these exactly.
 
 ## Done
 
+- **Piece 1** (feature `014-calendar-piece-1-the-engine-knows`): `write.collect` and `write._day` put `"day"` in the fact sheet, and each saved `script.json` carries it. `scripts.calendars(script)` gives the segments, from 1, with a calendar; the shape refuses a second one and one in another place. `short.cut` gives the Short the card as `calendar`, and no clip comes from that segment. `short.EDGES` is `(0.35, 0.0, 4.0)`.
+- In `tall.py`: `PAGE`, `heading(day)`, `Short.HEADER`, `Short.page(card, day)`, and `Short.advice(d, card, box)`, which draws the two labels and texts for a show that has its own page.
+
 ## Piece 1: The engine knows the calendar
 
 One phase. Targets: `vdlc_shows/write.py`, `vdlc_shows/scripts.py`, `vdlc_shows/short.py`, `vdlc_shows/tall.py`, their tests in `tests/`, `README.md`, `docs/vdlc-shows.md`.
