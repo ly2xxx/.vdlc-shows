@@ -144,7 +144,7 @@ def test_the_last_job_the_issue_and_the_pull_request_show_the_same_table(runs):
     page, pull, (started, ready) = run.pages["6 · Open the pull request"], run.told("pull.md"), run.comments()
     rows = [line for line in page.splitlines() if line.startswith("|")]
     assert rows[0] == "|  | English | Chinese |" and rows[2].count("[Download](https://example.test/test-night-") == 2 and rows[4].count("[PDF](https://github.com/owner/studio/blob/test-night/") == 2
-    assert re.fullmatch(r"\| \*\*Short\*\* \| \[Download\]\(https://example.test/test-night-[\w-]+-short-en\), 0:\d\d, 0.0 MB: A short hook \+ A short hook \| – \|", rows[3])
+    assert re.fullmatch(r"\| \*\*Short\*\* \| \[Download\]\(https://example.test/test-night-[\w-]+-short-en\), 0:\d\d, 0.0 MB: A short hook \+ A short hook \+ A short hook \| – \|", rows[3])
     assert all(line in pull and line in ready for line in rows)
     assert started.startswith("Making story 1, **The Lift Wants a Word**, in English and Chinese\n") and "actions/runs/99" in started
     assert "review [the pull request](https://github.com/owner/studio/pull/8)" in page and "Skipped" not in page and pull.startswith("Test Night: The $(touch hacked) `lift` / 你的腿\n")

@@ -21,4 +21,5 @@ Deviations from the plan, all in its details of tests and text:
 - `test_a_list_by_hand_plays_as_written` expects `["Two", "One"]`, not "no One": the fixed rule still fills up what a short list leaves, as today, here with the whole clip of part 1 and not with the opening.
 - `test_the_news_is_not_put_before_a_part_1_clip` also runs with a whole clip of part 1, and `model` is called, not `model.use`: the fixture gives the function.
 - `test_a_hand_written_opening_passes_check` calls `main(["check", …])` like the test beside it.
+- `tests/test_rehearsal.py`, `test_the_last_job_the_issue_and_the_pull_request_show_the_same_table`, is updated too, which neither the design nor the plan names: the rehearsal's Short now has three clips, not two, because the news takes less room than a whole clip and the fixed rule fills up. It lasts 42 seconds.
 - `README.md` gets the plan's new sentences, but keeps its code marks and link-free wording elsewhere; the plan's text had lost the marks around `script.json`, `"short"` and the command.
