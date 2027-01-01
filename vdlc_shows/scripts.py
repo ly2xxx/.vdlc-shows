@@ -153,11 +153,24 @@ def _segment(segment: object, cards: dict, hook: int, where: str) -> list[str]:
     return problems + [problem for j, line in enumerate(lines if isinstance(lines, list) else [], 1) for problem in _line(line, f"{where} line {j}")]
 
 
+def calendars(script: dict) -> list[int]:
+    """The segments, from 1, whose card is a page of the calendar."""
+    return [i for i, segment in _dicts(script.get("segments")) if isinstance(segment.get("card"), dict) and segment["card"].get("type") == "calendar"]
+
+
+def _calendar(script: dict) -> list[str]:
+    """A set may have one page of the calendar, just before the closing question. Without one it is as good."""
+    pages = calendars(script)
+    if len(pages) > 1:
+        return ["a set has one calendar at most"]
+    return [f"segment {i}: the calendar belongs in the last segment but one" for i in pages if i != len(script["segments"]) - 1]
+
+
 def _shape(script: dict, cards: dict, hook: int) -> list[str]:
     end, segments = script.get("end_card"), script.get("segments")
     problems = _text(script.get("title"), "title") + _text(script.get("logline"), "logline") + _count(end, END_LINES, "end_card", "lines")
     problems += [problem for i, text in enumerate(end if isinstance(end, list) else [], 1) for problem in _text(text, f"end_card line {i}")]
-    problems += _count(segments, SEGMENTS, "segments", "segments")
+    problems += _count(segments, SEGMENTS, "segments", "segments") + _calendar(script)
     return problems + [problem for i, segment in enumerate(segments if isinstance(segments, list) else [], 1) for problem in _segment(segment, cards, hook, f"segment {i}")]
 
 

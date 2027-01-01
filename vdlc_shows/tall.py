@@ -5,6 +5,7 @@ the room, a card, and the host. All the rest, with the times, is here. YouTube p
 """
 from __future__ import annotations
 
+import datetime as dt
 import random
 
 from PIL import Image, ImageDraw
@@ -16,6 +17,8 @@ W, H = 1080, 1920
 BAND = (60, 110, 1020, 280)      # the headline
 CARD = (300, 760)                # the card, from its top to its bottom
 CAPTIONS = (1440, 1630)
+PAGE = (880, 360)                # the calendar's page, on the closing screen from the card's top
+GOOD, AVOID, PAPER = (38, 128, 84), (190, 44, 44), (253, 249, 238)
 HOOK_SECONDS = 2.2               # a later clip opens with its hook, where the headline is
 CAPTION_SIZE, CAPTION_WIDTH = 64, 860
 STOPS = ".!?;:…"
@@ -44,6 +47,14 @@ class Zoomed:
             more |= {"radius": radius[0]} if radius else {}
             getattr(self.draw, shape)(self._scaled(where), **{key: round(value * self.zoom) if key in ("width", "radius") else value for key, value in more.items()})
         return draw
+
+
+def heading(day: str | None) -> str:
+    """What stands on top of the calendar's page: "SATURDAY 2 JANUARY"."""
+    if not day:
+        return "TODAY'S CALENDAR"
+    date = dt.date.fromisoformat(day)
+    return f"{date:%A} {date.day} {date:%B}".upper()
 
 
 def ease(x: float) -> float:
@@ -93,6 +104,7 @@ class Short:
 
     NAME = ""                                  # the show's
     INK, CREAM, LIGHT, SCREEN = (24, 22, 30), (250, 244, 228), (255, 214, 64), (20, 26, 58)   # lines, letters, what stands out, the closing question's ground
+    HEADER = (190, 44, 44)                     # the band on top of the calendar's page
     ROOM = (375, 0, 780, 720)                  # what is seen of the wide room: as wide to its height as this picture
     LAUGHS = LAUGHS                            # the beats that show the audience laughing
 
@@ -110,6 +122,25 @@ class Short:
     def host(self, img: Image.Image, t: float, row: dict, before: dict | None, speaking: bool, talking: bool) -> None:
         """Draw him in the middle, large. `row` and `before` are his line and the one before it; `talking` says whether his mouth is open now."""
         raise NotImplementedError
+
+    def page(self, card: dict, day: str | None) -> Image.Image:
+        """The calendar's page for the closing screen, PAGE large with a clear ground. A show may draw its own."""
+        img, (wide, high) = Image.new("RGBA", PAGE, (*self.INK, 0)), PAGE
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([0, 0, wide - 1, high - 1], 14, fill=PAPER, outline=self.INK, width=7)
+        d.rounded_rectangle([0, 0, wide - 1, 76], 14, fill=self.HEADER, outline=self.INK, width=7)
+        self.block(d, heading(day), (20, 8, wide - 20, 70), 48, (255, 255, 255))
+        self.advice(d, card, (26, 94, wide - 30, 334))
+        return img
+
+    def advice(self, d: ImageDraw.ImageDraw, card: dict, box: tuple[int, int, int, int]) -> None:
+        """What the day is good for and what to avoid, one under the other in this part of the page."""
+        left, top, right, bottom = box
+        high = (bottom - top - 16) // 2
+        for y, name, colour, text in ((top, "GOOD FOR", GOOD, card["good"]), (bottom - high, "AVOID", AVOID, card["avoid"])):
+            d.rounded_rectangle([left, y, left + 244, y + high], 10, fill=colour, outline=self.INK, width=4)
+            self.block(d, name, (left + 12, y + 6, left + 232, y + high - 6), 46, (255, 255, 255))
+            self.block(d, text, (left + 264, y, right, y + high), 54, self.INK)
 
     def headline(self, d: ImageDraw.ImageDraw) -> None:
         """What the story is, on top nearly all the time: a clip can come from the middle of the set."""
@@ -138,7 +169,10 @@ class Short:
         img = self.room(t, beat, (1.6 if over or "big" in beat else 1.0) * min(1.0, since / 0.15) if laughs else 0.0).crop(self.ROOM).resize((W, H), Image.Resampling.BICUBIC)
         img = Image.blend(img, Image.new("RGB", (W, H), self.INK), 0.3)
         d, index = ImageDraw.Draw(img), row["index"]
-        if over:
+        calendar = self.script.get("calendar")
+        if over and calendar:
+            self._calendar(img, d, calendar)
+        elif over:
             self._question(d)
         else:
             card, away = self.cards[index], 1 - ease((t - self.starts[index]) / 0.35) if index else 0.0
@@ -149,7 +183,7 @@ class Short:
             row, before = row | {"line": row["line"] | {"mood": "happy"}, "start": self.end}, row
         self.host(img, t, row, before, speaking, talking)
         if over:
-            self.band(d, self.NAME.upper())
+            self.band(d, self.script["end_card"][0] if calendar else self.NAME.upper())
         elif index and t - self.starts[index] < HOOK_SECONDS:
             self.band(d, self.script["segments"][index]["hook"])
         else:
@@ -189,8 +223,18 @@ class Short:
         (top, bottom), left, right = CARD, 90, W - 90
         d.rounded_rectangle([left, top, right, bottom], 26, fill=self.SCREEN, outline=self.LIGHT, width=8)
         self.block(d, self.script["end_card"][0], (left + 40, top + 24, right - 40, bottom - 160), 84, self.CREAM)
-        d.rounded_rectangle([left + 40, bottom - 145, right - 40, bottom - 30], 18, fill=self.LIGHT)
-        self.block(d, f"The full show is on our channel, {self.NAME}", (left + 60, bottom - 140, right - 60, bottom - 35), 46, self.INK)
+        self._channel(d, (left + 40, bottom - 145, right - 40, bottom - 30))
+
+    def _calendar(self, img: Image.Image, d: ImageDraw.ImageDraw, card: dict) -> None:
+        """Where the card was: the calendar's page, and where the full show is. The question is on top."""
+        page, left = self.page(card, self.script.get("day")), (W - PAGE[0]) // 2
+        img.paste(page, (left, CARD[0]), page)
+        self._channel(d, (left, CARD[0] + PAGE[1] + 14, W - left, CARD[1]))
+
+    def _channel(self, d: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+        left, top, right, bottom = box
+        d.rounded_rectangle(box, 18, fill=self.LIGHT)
+        self.block(d, f"The full show is on our channel, {self.NAME}", (left + 20, top + 5, right - 20, bottom - 5), 46, self.INK)
 
     def _laugh(self, d: ImageDraw.ImageDraw, since: float, seed: int) -> None:
         """"HA" going up on both sides of him, one after another, so that none covers another."""

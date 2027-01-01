@@ -252,3 +252,49 @@ def test_check_returns_the_same_answers_and_records_rules(show, tmp_path, monkey
         assert scripts.check(show, script, FACTS, "en") == alone
     rules = Notes.model_validate_json((tmp_path / "2-write.json").read_text(encoding="utf-8")).spans[1].rules
     assert len(rules) == 6 and [problem for rule in rules for problem in rule.problems] == alone[0] and bool(alone[0]) == bool(change)
+
+
+def with_calendars(*numbers, segments=6, **texts):
+    """A set with a page of the calendar as the card of these segments."""
+    script = valid()
+    script["segments"] += [copy.deepcopy(script["segments"][0]) for _ in range(segments - 6)]
+    for number in numbers:
+        script["segments"][number - 1]["card"] = {"type": "calendar", "good": "Checking the table twice", "avoid": "Booking a victory parade"} | texts
+    return script
+
+
+def shape(show, script):
+    checks = show.module("checks")
+    return scripts._shape(script, checks.CARDS, checks.HOOK)
+
+
+def test_two_calendars_are_refused(show):
+    assert shape(show, with_calendars(2, 5)) == ["a set has one calendar at most"]
+
+
+def test_a_calendar_out_of_place_is_named(show):
+    assert shape(show, with_calendars(2, segments=7)) == ["segment 2: the calendar belongs in the last segment but one"]
+    assert shape(show, with_calendars(7, segments=7)) == ["segment 7: the calendar belongs in the last segment but one"]
+
+
+@pytest.mark.parametrize("segments", [6, 7, 8, 9])
+def test_one_calendar_in_the_last_segment_but_one_passes(show, segments):
+    script = with_calendars(segments - 1, segments=segments)
+    assert shape(show, script) == [] and scripts.calendars(script) == [segments - 1]
+
+
+def test_a_set_without_a_calendar_passes(show):
+    assert shape(show, valid()) == [] and scripts.calendars(valid()) == []
+    for broken in ({}, {"segments": 5}, {"segments": [None, {"card": "calendar"}, {"card": {}}]}):
+        assert scripts.calendars(broken) == [] and not any("the calendar" in problem or "one calendar" in problem for problem in shape(show, broken))
+
+
+def test_a_long_calendar_text_is_refused(show):
+    for key in ("good", "avoid"):
+        found = scripts.check(show, with_calendars(5, **{key: "x" * 31}), FACTS, "en")[0]
+        assert found == [f"segment 5 card {key} has 31 letters; at most 30"]
+    assert scripts.check(show, with_calendars(5, avoid="Waiting 12 more years"), FACTS, "en")[0] == ["segment 5 card avoid: number 12 is not in the facts"]
+
+
+def test_a_top_level_day_is_not_a_problem(problems):
+    assert problems(lambda script: script.update(day="2027-01-02")) == []

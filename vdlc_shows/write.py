@@ -37,10 +37,16 @@ def _picked(pick: Path) -> dict:
     return picked
 
 
+def _day(fetched: str) -> str:
+    """The morning the episode is for: the evening run starts after 20:00 UTC, and often hours late."""
+    return (dt.datetime.strptime(fetched, "%Y-%m-%dT%H:%MZ") + dt.timedelta(hours=4)).strftime("%Y-%m-%d")
+
+
 def collect(show: Show, topic: dict, note: str) -> dict:
     """The fact sheet: what the show's sources say, with the pitch beside it. The model wrote the pitch: it proves nothing."""
     story = {key: topic.get(key) or "" for key in ("title", *topics.PITCH)} | ({"note": note} if note else {})
-    return {"fetched": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ"), "rule": RULE, "story": story} | show.module("sources").facts(topic)
+    fetched = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+    return {"fetched": fetched, "day": _day(fetched), "rule": RULE, "story": story} | show.module("sources").facts(topic)
 
 
 def words(facts: dict) -> int:
@@ -139,6 +145,7 @@ def _story(show: Show, picked: dict, root: Path, made: Path) -> int:
             failed.append({"language": language, "problems": report["problems"]})
             print(f"error: no {LANGUAGES[language]} script passed the checks after {report['tries']} tries", file=sys.stderr)
             continue
+        script["day"] = facts["day"]   # for the calendar's page: no model writes a date
         source = source or script
         if short.wanted(show, script):
             script["short"], how = short.choose(show, script)
