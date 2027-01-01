@@ -12,4 +12,4 @@ pipeline's pull request is open), `merged`.
 
 ## Next
 
-Piece 1, when the owner says so.
+Piece 1. The owner approved the design on 2027-01-01 and wants each piece merged when green.
