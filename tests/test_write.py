@@ -77,7 +77,8 @@ def test_write_makes_a_book_in_each_language(desk, tmp_path):
     assert [book["language"] for book in made["books"]] == ["en", "zh"] and made["books"][1]["folder"].endswith("episodes/2026-12-22-kettle-zh")
     first, second = made["books"]
     assert sorted(path.name for path in (tmp_path / "episodes/2026-12-22-kettle").iterdir()) == ["check.json", "facts.json", "script.json"]
-    assert read(first, "script") == english() and read(second, "script") == chinese() | {"adapted_from": "2026-12-22-kettle"}
+    day = {"day": read(first, "facts")["day"]}   # the page of the calendar needs it
+    assert read(first, "script") == english() | day and read(second, "script") == chinese() | {"adapted_from": "2026-12-22-kettle"} | day
     report = read(first, "check")
     assert set(report) == {"problems", "names", "seconds", "tries"} and report["problems"] == [] and report["tries"] == 1 and 120 <= report["seconds"] <= 185
     assert "Language: en" in prompts[0] and "Adapt this set" not in prompts[0]
@@ -98,7 +99,7 @@ def test_made_json_about_is_empty_without_a_book(desk):
 def test_the_facts_are_the_shows_with_the_pitch_beside_them(desk):
     _, prompts, made = desk(english(), languages=["en"], note="focus on the price")
     facts = read(made["books"][0], "facts")
-    assert set(facts) == {"fetched", "rule", "story", "sections"} and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z", facts["fetched"])
+    assert set(facts) == {"fetched", "day", "rule", "story", "sections"} and re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z", facts["fetched"]) and facts["day"] == write._day(facts["fetched"])
     assert facts["rule"] == write.RULE == "Every number, name and claim in the script comes from the sections below."
     assert facts["story"] == {"title": "A pitch with 99 in it", "why": "why", "angle": "angle", "hook": "hook", "joke": "joke", "note": "focus on the price"}
     assert facts["sections"][0]["title"] == "Test Wire: A Kettle Learns to Whistle (2026-12-21)" and "focus on the price" in prompts[0]
@@ -373,3 +374,22 @@ def test_without_run_notes_evidence_is_not_called(desk, monkeypatch):
     monkeypatch.setattr("vdlc_shows.sourced.evidence", None)
     code, prompts, _ = desk(english(), chinese())
     assert code == 0 and len(prompts) == 2
+
+
+@pytest.mark.parametrize("clock, expected", [("2027-01-01T20:17:00+00:00", "2027-01-02"), ("2027-01-02T01:29:00+00:00", "2027-01-02"), ("2027-12-31T20:17:00+00:00", "2028-01-01")])
+def test_the_day_is_four_hours_after_the_run(folder, monkeypatch, clock, expected):
+    class Clock(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls.fromisoformat(clock)
+    show = settings.load(folder)
+    monkeypatch.setattr(show.module("sources"), "facts", lambda topic: {})
+    monkeypatch.setattr(write.dt, "datetime", Clock)
+    sheet = write.collect(show, TOPIC, "")
+    assert sheet["day"] == expected and sheet["fetched"] == clock[:16] + "Z"
+
+
+def test_the_saved_script_carries_the_fact_sheets_day(desk):
+    _, _, made = desk(english(day="1999-01-01"), languages=["en"])
+    day = read(made["books"][0], "facts")["day"]
+    assert read(made["books"][0], "script")["day"] == day != "1999-01-01" and re.fullmatch(r"\d{4}-\d\d-\d\d", day)
